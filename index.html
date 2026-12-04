@@ -256,7 +256,7 @@
     <label data-only="signup">Nombre<input name="name" autocomplete="name" maxlength="80"></label>
     <label data-only="signup">WhatsApp (10 dígitos)<input name="phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national"></label>
     <label>Correo<input name="email" type="email" autocomplete="email" required></label>
-    <label>Contraseña<input name="password" type="password" minlength="6" autocomplete="current-password" required></label>
+    <label>Contraseña<span class="pw"><input name="password" type="password" minlength="6" autocomplete="current-password" required><button type="button" class="pw-eye" id="pwEye" aria-label="Mostrar contraseña" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-off" d="M4 4l16 16" hidden/></svg></button></span></label>
     <p class="auth-msg" id="authMsg" role="alert"></p>
     <button class="btn gold block" id="authSubmit">Crear cuenta</button>
   </form>

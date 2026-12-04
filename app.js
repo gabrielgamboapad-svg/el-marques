@@ -222,8 +222,16 @@ function setAuthMode(mode) {
   authForm.password.autocomplete = signup ? 'new-password' : 'current-password';
   $('#authMsg').textContent = ''; $('#authMsg').className = 'auth-msg';
 }
+function showPassword(on) {
+  authForm.password.type = on ? 'text' : 'password';
+  $('#pwEye').setAttribute('aria-pressed', on);
+  $('#pwEye').setAttribute('aria-label', on ? 'Ocultar contraseña' : 'Mostrar contraseña');
+  $('#pwEye .eye-off').toggleAttribute('hidden', !on);
+}
+$('#pwEye').addEventListener('click', () => { showPassword(authForm.password.type === 'password'); authForm.password.focus(); });
 function openAuth(mode = 'signup', lead = 'Regístrate para hacer tu pedido y guardar tus sellos.') {
   setAuthMode(mode);
+  showPassword(false);
   $('#authLead').textContent = lead;
   if (!dlg.open) dlg.showModal();
 }

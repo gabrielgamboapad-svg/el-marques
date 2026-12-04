@@ -294,7 +294,7 @@ h2.display::before, h2.display::after { content: none; }
 }
 
 /* ================= Registro / inicio de sesion ================= */
-.auth { width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--gold); border-radius: 22px; color: var(--text); background: radial-gradient(circle at 80% 0%, rgba(214,178,94,.16), transparent 55%), #121114; box-shadow: 0 30px 80px -20px #000; }
+.auth { margin: auto; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; width: min(420px, calc(100vw - 24px)); padding: 0; border: 1px solid var(--gold); border-radius: 22px; color: var(--text); background: radial-gradient(circle at 80% 0%, rgba(214,178,94,.16), transparent 55%), #121114; box-shadow: 0 30px 80px -20px #000; }
 .auth::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(4px); }
 .auth[open] { animation: authIn .3s cubic-bezier(.2,.8,.2,1); }
 @keyframes authIn { from { opacity: 0; transform: translateY(16px) scale(.97); } }
@@ -308,6 +308,17 @@ h2.display::before, h2.display::after { content: none; }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0,0,0,.4); }
 .auth-tabs button { padding: 9px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .auth-tabs button.active { background: var(--gold-grad); color: #1a1407; }
+.pw { position: relative; display: block; }
+.pw input { width: 100%; padding-right: 50px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.pw-eye:hover, .pw-eye[aria-pressed="true"] { color: var(--gold); }
+.pw-eye svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 599px) {
+  .auth form { gap: 10px; padding: 22px 18px 18px; }
+  .auth-logo { width: 52px; height: 52px; }
+  .auth-title { font-size: 21px; }
+  .auth-lead { font-size: 13px; }
+}
 .auth-msg { min-height: 1.2em; font-size: 13px; color: #ff9a7a; }
 .auth-msg.ok { color: var(--wa); }
 .account-row { font-size: 14px; color: var(--muted); }

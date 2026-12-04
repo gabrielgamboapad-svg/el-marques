@@ -1,0 +1,75 @@
+// Datos y reglas de negocio puras: se cargan en el navegador y en node (test.js).
+
+const WHATSAPP = '525574580721'; // 55 7458 0721 (MX)
+
+// Perillas del negocio: ajustar aqui sin tocar el resto.
+const STAMPS_FOR_REWARD = 6;
+const MIN_ORDER_FOR_STAMP = 500;           // MXN minimos para ganar un sello
+const REWARD = '1/2 kg de Arrachera GRATIS';
+// Cortes con foto en assets/cortes/<id>.jpg (800x600). Al agregar una foto, sumar su id aqui.
+const PHOTOS = ['ribeye', 'arrachera', 'chistorra', 'chorizo-ar', 'chorizo-es', 'aguja', 'newyork', 'tbone', 'sirloin', 'picana', 'cowboy', 'tomahawk', 'mollejas', 'sazonador', 'asado-tira'];
+const FEATURED = ['ribeye', 'newyork', 'tbone', 'tomahawk', 'picana', 'arrachera']; // "Esta semana" en inicio
+
+const PRODUCTS = [
+  { id: 'arrachera',  cat: 'Arrachera y Embutidos', name: 'Arrachera',         price: 279, unit: 'kg' },
+  { id: 'chistorra',  cat: 'Arrachera y Embutidos', name: 'Chistorra',         price: 199, unit: 'kg' },
+  { id: 'chorizo-ar', cat: 'Arrachera y Embutidos', name: 'Chorizo Argentino', price: 199, unit: 'kg' },
+  { id: 'chorizo-es', cat: 'Arrachera y Embutidos', name: 'Chorizo Español',   price: 199, unit: 'kg' },
+  { id: 'aguja',      cat: 'Cortes Finos de Res',   name: 'Aguja Norteña',     price: 289, unit: 'kg' },
+  { id: 'asado-tira', cat: 'Cortes Finos de Res',   name: 'Asado de Tira',     price: 289, unit: 'kg' },
+  { id: 'ribeye',     cat: 'Cortes Finos de Res',   name: 'Rib Eye',           price: 349, unit: 'kg' },
+  { id: 'newyork',    cat: 'Cortes Finos de Res',   name: 'New York',          price: 349, unit: 'kg' },
+  { id: 'tbone',      cat: 'Cortes Finos de Res',   name: 'T-Bone',            price: 349, unit: 'kg' },
+  { id: 'sirloin',    cat: 'Cortes Finos de Res',   name: 'Sirloin',           price: 329, unit: 'kg' },
+  { id: 'picana',     cat: 'Cortes Finos de Res',   name: 'Picaña',            price: 349, unit: 'kg' },
+  { id: 'cowboy',     cat: 'Cortes Finos de Res',   name: 'Cowboy',            price: 389, unit: 'kg' },
+  { id: 'tomahawk',   cat: 'Cortes Finos de Res',   name: 'Tomahawk',          price: 389, unit: 'kg' },
+  { id: 'mollejas',   cat: 'Cortes Finos de Res',   name: 'Mollejas de Res',   price: 219, unit: 'kg' },
+  { id: 'sazonador',  cat: 'Complementos',          name: 'Sazonador',         price: 59,  unit: 'pz' },
+];
+
+const step = unit => (unit === 'kg' ? 0.25 : 1);
+
+const money = n => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+
+const qtyLabel = (qty, unit) =>
+  unit === 'pz' ? `${qty} pz` : qty < 1 ? `${qty * 1000} g` : `${qty} kg`;
+
+// cart: { [id]: qty }
+function cartLines(cart) {
+  return PRODUCTS.filter(p => cart[p.id] > 0).map(p => ({ ...p, qty: cart[p.id], total: Math.round(p.price * cart[p.id] * 100) / 100 }));
+}
+
+const cartTotal = cart => cartLines(cart).reduce((s, l) => s + l.total, 0);
+
+function changeQty(cart, id, dir) {
+  const p = PRODUCTS.find(x => x.id === id);
+  const next = Math.max(0, Math.round(((cart[id] || 0) + dir * step(p.unit)) * 100) / 100);
+  const out = { ...cart };
+  if (next) out[id] = next; else delete out[id];
+  return out;
+}
+
+// Devuelve { stamps, earned, rewardReady }. Al llegar a STAMPS_FOR_REWARD queda listo el regalo.
+function applyOrderStamp(stamps, total) {
+  if (total < MIN_ORDER_FOR_STAMP || stamps >= STAMPS_FOR_REWARD) return { stamps, earned: false, rewardReady: stamps >= STAMPS_FOR_REWARD };
+  const next = stamps + 1;
+  return { stamps: next, earned: true, rewardReady: next >= STAMPS_FOR_REWARD };
+}
+
+function orderMessage(cart, { name = '', address = '', note = '', coupon = '', redeem = false, first = false } = {}) {
+  const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} = ${money(l.total)}`);
+  const extras = [
+    first && '🎁 Es mi primera compra (sorpresa)',
+    coupon && `Cupón: ${coupon}`,
+    redeem && `🎁 Canjeo mi tarjeta de lealtad: ${REWARD}`,
+    name && `Nombre: ${name}`,
+    address && `Entrega: ${address}`,
+    note && `Nota: ${note}`,
+  ].filter(Boolean);
+  return ['*Pedido El Marqués Meat Boutique*', '', ...lines, '', `*Total estimado: ${money(cartTotal(cart))}*`, ...extras].join('\n');
+}
+
+const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
+
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, applyOrderStamp, orderMessage, whatsappURL, qtyLabel, money };

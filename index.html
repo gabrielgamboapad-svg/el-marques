@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<title>El Marqués · Meat Boutique</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="#inicio"><img src="assets/icon-192.png" alt=""><span><b>El Marqués</b><small>Meat Boutique</small></span></a>
+    <nav class="topnav" aria-label="Principal">
+      <button data-go="inicio">Inicio</button>
+      <button data-go="cortes">Cortes</button>
+      <button data-go="lealtad">Tarjeta de sellos</button>
+      <button data-go="juego">Juego</button>
+    </nav>
+    <a class="top-wa" href="https://wa.me/525574580721" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zm-3 5c.3 0 .6 0 .8.5l.8 1.9c.1.3 0 .5-.2.7l-.6.7c.8 1.5 2 2.6 3.5 3.3l.7-.8c.2-.2.4-.3.7-.2l1.9.9c.3.1.4.4.4.7 0 1.2-1 2-2.1 2-3.7-.3-6.8-3.4-7-7C7 9 8 8 9 8z"/></svg><span>55 7458 0721</span></a>
+    <button class="top-stamps" data-go="lealtad" aria-label="Mis sellos"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span data-js="topStamps"></span></button>
+    <button class="top-cart" data-go="pedido" aria-label="Ver pedido"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h15l-2 8H8L6 3H3M9 20a1 1 0 1 0 0-.1M18 20a1 1 0 1 0 0-.1"/></svg><span class="top-total" id="topTotal"></span><b class="badge" data-badge hidden></b></button>
+  </div>
+</header>
+<main id="app">
+
+  <!-- INICIO -->
+  <section class="view" id="inicio">
+    <div class="home-hero">
+      <div class="hero">
+        <img src="assets/marca.jpg" alt="El Marqués Meat Boutique">
+        <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="cta-row">
+        <p class="parrillada">Perfectos para tu <b>Parrillada</b></p>
+        <button class="btn gold" data-go="cortes">¡Haz tu pedido!</button>
+      </div>
+      <div class="week">
+        <p class="kicker">Esta semana</p>
+        <h2 class="display">Cortes Premium</h2>
+        <p class="script">Calidad, Sabor y Frescura</p>
+        <p class="lead">Cortes finos de res, arrachera y embutidos al peso, listos para tu parrilla. Arma tu pedido y te lo confirmamos por WhatsApp.</p>
+        <div class="hero-actions">
+          <button class="btn gold" data-go="cortes">¡Haz tu pedido!</button>
+          <button class="btn ghost" data-go="lealtad">Tarjeta de sellos</button>
+        </div>
+      </div>
+    </div>
+
+    <ul class="perks">
+      <li><b>Al peso</b><span>Desde 250 g por corte</span></li>
+      <li><b>Pedido por WhatsApp</b><span>Te confirmamos peso y entrega</span></li>
+      <li><b>1 sello por compra</b><span>En pedidos desde $500</span></li>
+    </ul>
+
+    <section class="promo" aria-label="Promoción">
+      <img class="promo-bg" src="assets/cortes/arrachera.jpg" alt="">
+      <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="promo-badge badge-stamp" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></div>
+      <div class="promo-body">
+        <span class="eyebrow">Tarjeta Marqués</span>
+        <strong class="promo-title" data-js="homeTitle"></strong>
+        <p class="promo-text" data-js="homeText"></p>
+        <div class="promo-dots" data-js="dots"></div><button class="btn gold" data-go="lealtad">Ver mi tarjeta</button>
+      </div>
+    </section>
+
+    <div class="feature">
+      <img src="assets/steak.jpg" alt="Corte a la parrilla rebanado">
+      <ul id="weekList"></ul>
+    </div>
+
+    <div class="home-cards">
+    <button class="card game-mini" data-go="juego">
+      <span class="eyebrow">Juego del día</span>
+      <strong>El Término Perfecto</strong>
+      <span class="muted">Detén la parrilla en su punto y gana un cupón.</span>
+    </button>
+    </div>
+
+    <div class="store-banner">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 18 10 7h28l4 11M6 18c0 3 2.5 5 6 5s6-2 6-5c0 3 2.5 5 6 5s6-2 6-5c0 3 2.5 5 6 5s6-2 6-5M6 18h36M9 23v18h30V23M20 41V30h8v11"/></svg>
+      <p><span class="script">Próximamente</span><b>Tienda Física</b></p>
+      <p class="surprise">Visítanos y obtendrás una <b>Sorpresa</b> en tu Primera Compra</p>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 19h32v8H8zM10 27h28v15H10zM24 19v23M24 19c-4-7-12-8-11-3 1 3 7 3 11 3zm0 0c4-7 12-8 11-3-1 3-7 3-11 3z"/></svg>
+    </div>
+
+  </section>
+
+  <!-- CORTES -->
+  <section class="view" id="cortes" hidden>
+    <header class="head">
+      <h1>Cortes <em>Premium</em></h1>
+      <p class="script">El verdadero sabor de una buena parrillada.</p>
+      <p class="muted small">Precio por kg · pide desde 250 g.</p>
+    </header>
+    <section class="promo" aria-label="Promoción">
+      <img class="promo-bg" src="assets/cortes/tomahawk.jpg" alt="">
+      <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="promo-badge badge-stamp" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></div>
+      <div class="promo-body">
+        <span class="eyebrow">Gana sellos comprando</span>
+        <strong class="promo-title" data-js="needTitle"></strong>
+        <p class="promo-text" data-js="needText"></p>
+        <div class="promo-bar"><span data-js="bar"></span></div>
+      </div>
+    </section>
+    <div id="catalog"></div>
+    <div class="cart-peek" id="cartPeek" hidden><span id="peekText"></span><button class="btn gold" data-go="pedido">Ver pedido</button></div>
+  </section>
+
+  <!-- CARRITO -->
+  <section class="view" id="pedido" hidden>
+    <header class="head"><h1>Tu <em>pedido</em></h1></header>
+    <section class="promo" aria-label="Promoción">
+      <img class="promo-bg" src="assets/cortes/ribeye.jpg" alt="">
+      <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="promo-badge badge-stamp" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></div>
+      <div class="promo-body">
+        <span class="eyebrow">Gana sellos comprando</span>
+        <strong class="promo-title" data-js="needTitle"></strong>
+        <p class="promo-text" data-js="needText"></p>
+        <div class="promo-bar"><span data-js="bar"></span></div>
+      </div>
+    </section>
+    <div class="order-grid">
+    <div id="cartList"></div>
+    <div id="checkout">
+      <div class="total-row"><span>Total estimado</span><strong id="cartTotal"></strong></div>
+      <p class="muted small">El peso final puede variar ligeramente al cortar. Te confirmamos por WhatsApp.</p>
+      <label>Nombre<input id="fName" autocomplete="name"></label>
+      <label>Dirección o "recojo en tienda"<input id="fAddress" autocomplete="street-address"></label>
+      <label>Nota (grosor, término, etc.)<input id="fNote"></label>
+      <div class="coupon" id="firstRow" hidden>🎁 Es tu primera compra: ¡te llevas una <b>sorpresa</b>!</div>
+      <label class="check" id="redeemRow" hidden><input type="checkbox" id="fRedeem"> Canjear mi regalo: <b id="rewardName"></b></label>
+      <div class="coupon" id="couponRow" hidden></div>
+      <button class="btn whatsapp block" id="sendOrder">Enviar pedido por WhatsApp</button>
+    </div>
+    </div>
+    <div id="cartEmpty" class="empty" hidden>
+      <p>Tu carrito está vacío.</p>
+      <button class="btn gold" data-go="cortes">Ver cortes</button>
+    </div>
+  </section>
+
+  <!-- LEALTAD -->
+  <section class="view" id="lealtad" hidden>
+    <header class="head">
+      <h1>Tarjeta <em>Marqués</em></h1>
+      <p class="muted" id="loyaltyRule"></p>
+    </header>
+    <section class="promo" aria-label="Promoción">
+      <img class="promo-bg" src="assets/cortes/picana.jpg" alt="">
+      <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="promo-badge badge-gift" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M8 19h32v8H8zM10 27h28v15H10zM24 19v23M24 19c-4-7-12-8-11-3 1 3 7 3 11 3zm0 0c4-7 12-8 11-3-1 3-7 3-11 3z"/></svg></div>
+      <div class="promo-body">
+        <span class="eyebrow">Tu regalo</span>
+        <strong class="promo-title" data-js="lealTitle"></strong>
+        <p class="promo-text" data-js="lealText"></p>
+        <div class="promo-dots" data-js="dots"></div>
+      </div>
+    </section>
+    <div class="loyalty-grid">
+      <div class="stamp-card">
+        <img src="assets/icon-192.png" alt="" class="stamp-logo">
+        <div class="stamps" id="stamps"></div>
+        <p class="reward" id="rewardText"></p>
+      </div>
+      <ol class="how">
+        <li><b>Pide tus cortes</b><span>Arma tu pedido en la app y envíalo por WhatsApp.</span></li>
+        <li><b>Gana tu sello</b><span id="howStamp"></span></li>
+        <li><b>Reclama tu regalo</b><span id="howReward"></span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- JUEGO -->
+  <section class="view" id="juego" hidden>
+    <header class="head">
+      <h1>El Término <em>Perfecto</em></h1>
+      <p class="muted">Toca la parrilla cuando la aguja esté en la zona dorada (término medio). Un intento al día.</p>
+    </header>
+    <section class="promo" aria-label="Promoción">
+      <img class="promo-bg" src="assets/cortes/cowboy.jpg" alt="">
+      <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="promo-badge badge-flame" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 2 2 2 3.5C13 8 11 5 12 2z"/></svg></div>
+      <div class="promo-body">
+        <span class="eyebrow">Juego del día</span>
+        <strong class="promo-title">Gana 10% de descuento</strong>
+        <p class="promo-text">Detén la parrilla en el término medio. Si ganas, el cupón se agrega solo a tu próximo pedido.</p>
+        
+      </div>
+    </section>
+    <div class="game">
+      <div class="meter">
+        <span>Crudo</span><span>Medio</span><span>Quemado</span>
+        <div class="track"><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
+      </div>
+      <button class="grill" id="grillBtn" aria-label="Detener"><span id="grillLabel">¡Asar!</span></button>
+      <p class="game-msg" id="gameMsg"></p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="foot-in">
+    <a class="brand" href="#inicio"><img src="assets/icon-192.png" alt=""><span><b>El Marqués</b><small>Meat Boutique</small></span></a>
+    <p class="script">Los mejores momentos comienzan en la parrilla.</p>
+    <a class="wa-line" href="https://wa.me/525574580721" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zm-3 5c.3 0 .6 0 .8.5l.8 1.9c.1.3 0 .5-.2.7l-.6.7c.8 1.5 2 2.6 3.5 3.3l.7-.8c.2-.2.4-.3.7-.2l1.9.9c.3.1.4.4.4.7 0 1.2-1 2-2.1 2-3.7-.3-6.8-3.4-7-7C7 9 8 8 9 8z"/></svg>55 7458 0721</a>
+    <p class="muted small">Próximamente tienda física · © 2026 El Marqués Meat Boutique</p>
+  </div>
+</footer>
+
+<nav class="tabs">
+  <button data-go="inicio" aria-label="Inicio"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg><span>Inicio</span></button>
+  <button data-go="cortes" aria-label="Cortes"><svg viewBox="0 0 24 24"><path d="M12.5 3c4.7 0 8.5 3.4 8.5 7.6 0 3.1-2 5.1-4.6 6.3-1.9.9-2.4 2.2-3.4 3.6-.8 1.1-2.4 1-3.2-.1L7 17.1C4.4 15.6 3 13.6 3 11c0-4.4 4.2-8 9.5-8z"/></svg><span>Cortes</span></button>
+  <button data-go="pedido" aria-label="Pedido"><svg viewBox="0 0 24 24"><path d="M6 6h15l-2 8H8L6 3H3M9 20a1 1 0 1 0 0-.1M18 20a1 1 0 1 0 0-.1"/></svg><span>Pedido</span><b class="badge" data-badge hidden></b></button>
+  <button data-go="lealtad" aria-label="Lealtad"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>Sellos</span></button>
+  <button data-go="juego" aria-label="Juego"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 2 2 2 3.5C13 8 11 5 12 2z"/></svg><span>Juego</span></button>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

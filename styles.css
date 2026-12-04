@@ -293,6 +293,28 @@ h2.display::before, h2.display::after { content: none; }
   .promo .btn { font-size: 15px; padding: 12px 26px; }
 }
 
+/* ================= Registro / inicio de sesion ================= */
+.auth { width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--gold); border-radius: 22px; color: var(--text); background: radial-gradient(circle at 80% 0%, rgba(214,178,94,.16), transparent 55%), #121114; box-shadow: 0 30px 80px -20px #000; }
+.auth::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(4px); }
+.auth[open] { animation: authIn .3s cubic-bezier(.2,.8,.2,1); }
+@keyframes authIn { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+.auth form { display: grid; gap: 12px; padding: 28px 24px 24px; position: relative; }
+.auth-x { position: absolute; top: 10px; right: 12px; width: 36px; height: 36px; border-radius: 50%; font-size: 24px; color: var(--muted); }
+.auth-x:hover { color: var(--gold); }
+.auth-logo { width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--gold); justify-self: center; }
+.auth-title { display: block; margin: 0; text-align: center; font: 700 24px var(--caps); letter-spacing: .03em; text-transform: none; color: var(--gold); }
+.auth-title::before, .auth-title::after { content: none; }
+.auth-lead { text-align: center; color: #d9cfbd; font-size: 14px; }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0,0,0,.4); }
+.auth-tabs button { padding: 9px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.auth-tabs button.active { background: var(--gold-grad); color: #1a1407; }
+.auth-msg { min-height: 1.2em; font-size: 13px; color: #ff9a7a; }
+.auth-msg.ok { color: var(--wa); }
+.account-row { font-size: 14px; color: var(--muted); }
+.account-row b { color: var(--text); }
+.account-row button { margin-left: 8px; color: var(--gold); text-decoration: underline; font-size: 13px; }
+.pending-note { display: block; margin-top: 8px; font: 500 14px var(--sans); color: var(--ember); }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ================= Sitio: encabezado, pie y layout ================= */

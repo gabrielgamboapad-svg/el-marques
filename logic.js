@@ -50,14 +50,21 @@ function changeQty(cart, id, dir) {
   return out;
 }
 
-// Devuelve { stamps, earned, rewardReady }. Al llegar a STAMPS_FOR_REWARD queda listo el regalo.
-function applyOrderStamp(stamps, total) {
-  if (total < MIN_ORDER_FOR_STAMP || stamps >= STAMPS_FOR_REWARD) return { stamps, earned: false, rewardReady: stamps >= STAMPS_FOR_REWARD };
-  const next = stamps + 1;
-  return { stamps: next, earned: true, rewardReady: next >= STAMPS_FOR_REWARD };
+// Sellos a partir de los pedidos guardados en Supabase (los confirma la carniceria).
+// Un pedido confirmado que canjea el regalo reinicia la tarjeta; ese mismo pedido puede sumar sello.
+function stampsFromOrders(orders) {
+  let stamps = 0, pending = 0;
+  for (const o of [...orders].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))) {
+    const counts = Number(o.total) >= MIN_ORDER_FOR_STAMP;
+    if (o.status === 'pendiente') { if (counts) pending++; continue; }
+    if (o.status !== 'confirmado') continue;
+    if (o.redeem) stamps = 0;
+    if (counts && stamps < STAMPS_FOR_REWARD) stamps++;
+  }
+  return { stamps, pending };
 }
 
-function orderMessage(cart, { name = '', address = '', note = '', coupon = '', redeem = false, first = false } = {}) {
+function orderMessage(cart, { name = '', address = '', note = '', coupon = '', redeem = false, first = false, code = '' } = {}) {
   const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} = ${money(l.total)}`);
   const extras = [
     first && '🎁 Es mi primera compra (sorpresa)',
@@ -67,9 +74,9 @@ function orderMessage(cart, { name = '', address = '', note = '', coupon = '', r
     address && `Entrega: ${address}`,
     note && `Nota: ${note}`,
   ].filter(Boolean);
-  return ['*Pedido El Marqués Meat Boutique*', '', ...lines, '', `*Total estimado: ${money(cartTotal(cart))}*`, ...extras].join('\n');
+  return [`*Pedido El Marqués Meat Boutique*${code ? ` #${code}` : ''}`, '', ...lines, '', `*Total estimado: ${money(cartTotal(cart))}*`, ...extras].join('\n');
 }
 
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, applyOrderStamp, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, stampsFromOrders, orderMessage, whatsappURL, qtyLabel, money };

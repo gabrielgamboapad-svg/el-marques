@@ -14,9 +14,13 @@ assert.deepStrictEqual(cart, { ribeye: 0.5 }, 'no negativos, se elimina en 0');
 assert.strictEqual(L.qtyLabel(0.75, 'kg'), '750 g');
 assert.strictEqual(L.qtyLabel(1.5, 'kg'), '1.5 kg');
 
-assert.deepStrictEqual(L.applyOrderStamp(0, L.MIN_ORDER_FOR_STAMP - 1), { stamps: 0, earned: false, rewardReady: false });
-assert.deepStrictEqual(L.applyOrderStamp(5, 900), { stamps: 6, earned: true, rewardReady: true });
-assert.deepStrictEqual(L.applyOrderStamp(6, 900), { stamps: 6, earned: false, rewardReady: true }, 'no pasa de 6 hasta canjear');
+const o = (day, total, status, redeem = false) => ({ created_at: `2026-01-${String(day).padStart(2, '0')}`, total, status, redeem });
+const M = L.MIN_ORDER_FOR_STAMP;
+assert.deepStrictEqual(L.stampsFromOrders([]), { stamps: 0, pending: 0 });
+assert.deepStrictEqual(L.stampsFromOrders([o(2, M, 'confirmado'), o(1, M - 1, 'confirmado'), o(3, String(M), 'pendiente'), o(4, M, 'cancelado')]), { stamps: 1, pending: 1 }, 'solo confirmados >= minimo; total puede venir como texto');
+assert.strictEqual(L.stampsFromOrders(Array.from({ length: 9 }, (_, i) => o(i + 1, M, 'confirmado'))).stamps, L.STAMPS_FOR_REWARD, 'no pasa del maximo');
+assert.strictEqual(L.stampsFromOrders([...Array.from({ length: 6 }, (_, i) => o(i + 1, M, 'confirmado')), o(7, M, 'confirmado', true)]).stamps, 1, 'canjear reinicia y el mismo pedido suma');
+assert.strictEqual(L.stampsFromOrders([o(1, M, 'confirmado'), o(2, 100, 'pendiente', true)]).stamps, 1, 'canje pendiente no reinicia');
 
 const msg = L.orderMessage({ arrachera: 1 }, { name: 'Ana', redeem: true });
 assert.ok(msg.includes('Arrachera — 1 kg = $279') && msg.includes('Nombre: Ana') && msg.includes(L.REWARD));
@@ -25,6 +29,7 @@ assert.ok(L.orderMessage({ arrachera: 1 }, { first: true }).includes('primera co
 assert.ok(!msg.includes('primera compra'));
 assert.ok(L.FEATURED.every(id => L.PRODUCTS.some(p => p.id === id)), 'destacados existen en catalogo');
 assert.ok(L.PHOTOS.every(id => require('fs').existsSync(`assets/cortes/${id}.jpg`)), 'cada id en PHOTOS tiene su archivo');
+assert.ok(L.orderMessage({ arrachera: 1 }, { code: 42 }).startsWith('*Pedido El Marqués Meat Boutique* #42\n'), 'numero de pedido en el mensaje');
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
 
 console.log('ok');

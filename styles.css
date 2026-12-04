@@ -369,7 +369,6 @@ h2.display::before, h2.display::after { content: none; }
 
 .btn.ghost { border: 1px solid var(--gold); color: var(--gold); }
 .lead { color: #cfc6b6; font-size: 16px; max-width: 46ch; display: none; }
-.hero-actions { display: none; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
 .home-hero { display: grid; gap: 16px; }
 
 .perks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -431,8 +430,6 @@ h2.display::before, h2.display::after { content: none; }
   .home-hero h2.display { font-size: 68px; }
   .home-hero .kicker { font-size: 26px; }
   .home-hero .script { font-size: 28px; }
-  .hero-actions { display: flex; }
-  .hero-actions .btn { padding: 15px 30px; font-size: 16px; }
 
   .perks { gap: 20px; }
   .perks li { grid-template-columns: auto 1fr; text-align: left; padding: 18px 22px; column-gap: 0; }

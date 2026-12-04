@@ -315,6 +315,31 @@ h2.display::before, h2.display::after { content: none; }
 .account-row button { margin-left: 8px; color: var(--gold); text-decoration: underline; font-size: 13px; }
 .pending-note { display: block; margin-top: 8px; font: 500 14px var(--sans); color: var(--ember); }
 
+/* ================= Panel de administrador ================= */
+.topnav button[data-go="admin"], .tabs button[data-go="admin"] { position: relative; }
+.topnav .badge { top: -4px; right: -6px; }
+.admin-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.admin-tabs { grid-template-columns: repeat(3, auto); flex: 1; max-width: 520px; }
+.admin-tabs span { opacity: .8; }
+.admin-bar .btn { padding: 10px 18px; font-size: 14px; }
+.admin-list { display: grid; gap: 14px; }
+.order-card { display: grid; gap: 10px; padding: 18px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); }
+.order-card header, .order-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.order-id { font: 700 22px var(--caps); color: var(--gold); }
+.who { font-size: 14px; color: var(--muted); }
+.who b { color: var(--text); }
+.who a { color: var(--wa); }
+.order-items { list-style: none; padding: 10px 0; display: grid; gap: 4px; border-block: 1px solid rgba(255,255,255,.06); font-size: 14px; }
+.order-items li { display: flex; justify-content: space-between; gap: 10px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: #d9cfbd; }
+.tag.ok { border-color: var(--wa); color: var(--wa); }
+.tag.warn { border-color: var(--ember); color: #ffb27a; }
+.order-card footer strong { font: 700 26px var(--serif); color: var(--gold); }
+.order-actions { display: flex; gap: 8px; }
+.order-actions .btn { padding: 10px 18px; font-size: 14px; }
+@media (min-width: 900px) { .admin-list { grid-template-columns: repeat(2, 1fr); gap: 20px; } }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ================= Sitio: encabezado, pie y layout ================= */

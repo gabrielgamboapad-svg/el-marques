@@ -7,9 +7,15 @@ Web app instalable (PWA): HTML/CSS/JS sin build + Supabase para cuentas y sellos
 - **Sellos:** 1 por pedido **confirmado** desde $500; con 6 se canjea el regalo.
 - **Juego:** "El Término Perfecto", un intento al día; si gana, cupón de 10 %.
 
-## Confirmar un pedido (da el sello)
-Supabase → proyecto `el-marques` → Table Editor → `orders` → busca el `id` del mensaje de WhatsApp → cambia `status` a `confirmado` (o `cancelado`).
-Si el cliente canjea su regalo, el pedido llega con `redeem = true`: revisa que tenga 6 sellos antes de confirmarlo.
+## Panel de administrador (confirmar pedidos)
+Las cuentas en la tabla `admins` ven la pestaña **Panel**: pedidos pendientes, confirmados y cancelados, con
+el WhatsApp del cliente, sus sellos, cupón, primera compra y avisos si el total no coincide con el catálogo
+o si pide su regalo sin tener 6 sellos. **Confirmar** le da el sello al cliente.
+
+Dar acceso a una cuenta ya registrada (Supabase → SQL Editor):
+```sql
+insert into public.admins (user_id) select id from auth.users where email = 'correo@ejemplo.com';
+```
 
 Precios, regalo, mínimo para sello y número de WhatsApp: arriba de `logic.js`. Esquema de base de datos: `supabase/schema.sql`.
 

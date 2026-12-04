@@ -45,3 +45,32 @@ create policy "cliente crea sus pedidos" on public.orders for insert to authenti
 revoke all on public.orders from anon, authenticated;
 grant select on public.orders to authenticated;
 grant insert (items, total, coupon, redeem) on public.orders to authenticated;
+
+-- Administradores (migraciones administradores + is_admin_fuera_de_la_api)
+create table public.admins (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+create policy "admin se reconoce" on public.admins for select to authenticated using ((select auth.uid()) = user_id);
+revoke all on public.admins from anon, authenticated;
+grant select on public.admins to authenticated;
+
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+create or replace function private.is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where user_id = (select auth.uid()));
+$$;
+revoke execute on function private.is_admin() from public, anon;
+grant execute on function private.is_admin() to authenticated;
+
+-- El admin ve todos los pedidos y perfiles, y solo puede cambiar el estado de un pedido.
+create policy "admin ve todos los pedidos" on public.orders for select to authenticated using ((select private.is_admin()));
+create policy "admin cambia estado" on public.orders for update to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
+grant update (status) on public.orders to authenticated;
+create policy "admin ve perfiles" on public.profiles for select to authenticated using ((select private.is_admin()));
+
+-- Dar acceso al panel a una cuenta ya registrada:
+-- insert into public.admins (user_id) select id from auth.users where email = 'correo@ejemplo.com';

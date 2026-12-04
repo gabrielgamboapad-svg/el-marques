@@ -9,7 +9,7 @@ const store = {
 };
 let cart = store.get('cart', {});
 let coupon = store.get('coupon', '');
-let user = null, profile = null, orderList = [], stamps = 0, pending = 0;
+let user = null, profile = null, orderList = [], stamps = 0, pending = 0, isAdmin = false;
 
 const $ = s => document.querySelector(s);
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); };
@@ -17,7 +17,8 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6
 
 // ---------- Navegacion ----------
 function show(id) {
-  if (!document.getElementById(id)) id = 'inicio';
+  if (!document.getElementById(id) || (id === 'admin' && !isAdmin)) id = 'inicio';
+  if (id === 'admin') loadAdmin();
   document.querySelectorAll('.view').forEach(v => (v.hidden = v.id !== id));
   document.querySelectorAll('.tabs button, .topnav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
   scrollTo(0, 0);
@@ -189,14 +190,20 @@ async function loadAccount() {
   if (user) {
     const [p, o] = await Promise.all([
       sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle(),
-      sb.from('orders').select('total, status, redeem, created_at'),
+      sb.from('orders').select('user_id, total, status, redeem, created_at'),
     ]);
-    profile = p.data; orderList = o.data || [];
+    profile = p.data; orderList = (o.data || []).filter(x => x.user_id === user.id);
+    isAdmin = !!(await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle()).data;
     if (profile?.name && !$('#fName').value) { $('#fName').value = profile.name; store.set('fName', profile.name); }
-  } else { profile = null; orderList = []; }
+  } else { profile = null; orderList = []; isAdmin = false; }
   ({ stamps, pending } = stampsFromOrders(orderList));
+  document.querySelectorAll('[data-admin]').forEach(e => (e.hidden = !isAdmin));
   render();
+  const want = location.hash.slice(1) || 'inicio';    // abrir el panel si se cargo con #admin, sin saltar al inicio de la pagina
+  if (document.getElementById(want)?.hidden) show(want); else if (want === 'admin') loadAdmin();
 }
+// Al volver de WhatsApp (o de otra app) se refrescan sellos: el admin pudo haber confirmado.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && user) loadAccount(); });
 // No llamar a Supabase dentro del callback (puede trabarse): se difiere con setTimeout.
 sb.auth.onAuthStateChange(() => setTimeout(loadAccount));
 
@@ -261,6 +268,76 @@ authForm.addEventListener('submit', async e => {
   f.reset(); dlg.close();
   toast(authMode === 'signup' ? `¡Bienvenido, ${name.split(' ')[0]}! Ya puedes juntar sellos ⭐` : '¡Hola de nuevo!');
 });
+
+// ---------- Panel de administrador ----------
+// ponytail: trae los ultimos 500 pedidos y todos los perfiles; paginar cuando haya miles.
+let adminData = { orders: [], profiles: [] }, adminStatus = 'pendiente';
+async function loadAdmin() {
+  if (!isAdmin) return;
+  $('#adminList').innerHTML = '<p class="muted">Cargando pedidos…</p>';
+  const [o, p] = await Promise.all([
+    sb.from('orders').select('id, user_id, items, total, coupon, redeem, status, created_at').order('created_at', { ascending: false }).limit(500),
+    sb.from('profiles').select('id, name, phone'),
+  ]);
+  if (o.error || p.error) return ($('#adminList').innerHTML = '<p class="muted">No se pudieron cargar los pedidos. Toca Actualizar.</p>');
+  adminData = { orders: o.data, profiles: p.data };
+  renderAdmin();
+}
+function renderAdmin() {
+  const { orders, profiles } = adminData;
+  const byUser = {};
+  orders.forEach(x => (byUser[x.user_id] ||= []).push(x));
+  const counts = { pendiente: 0, confirmado: 0, cancelado: 0 };
+  orders.forEach(x => counts[x.status]++);
+  document.querySelectorAll('[data-count]').forEach(e => (e.textContent = counts[e.dataset.count] ? `(${counts[e.dataset.count]})` : ''));
+  document.querySelectorAll('[data-admin-badge]').forEach(b => { b.hidden = !counts.pendiente; b.textContent = counts.pendiente; });
+  document.querySelectorAll('[data-status]').forEach(b => b.classList.toggle('active', b.dataset.status === adminStatus));
+
+  const list = orders.filter(x => x.status === adminStatus);
+  if (!list.length) return ($('#adminList').innerHTML = `<p class="empty muted">No hay pedidos ${adminStatus === 'pendiente' ? 'pendientes' : adminStatus + 's'}.</p>`);
+  const fmtDate = d => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+  $('#adminList').innerHTML = list.map(x => {
+    const who = profiles.find(p => p.id === x.user_id) || {};
+    const mine = byUser[x.user_id] || [];
+    const card = stampsFromOrders(mine.filter(y => y.id !== x.id));
+    const first = mine.every(y => y.id === x.id || y.created_at > x.created_at);
+    const real = recomputeTotal(x.items);
+    const totalOk = real !== null && Math.abs(real - Number(x.total)) < 0.01;
+    const phone = String(who.phone || '').replace(/\D/g, '');
+    const tags = [
+      x.redeem && (card.stamps >= STAMPS_FOR_REWARD
+        ? `<span class="tag ok">🎁 Canjea regalo · tiene ${card.stamps}/${STAMPS_FOR_REWARD}</span>`
+        : `<span class="tag warn">⚠ Pide regalo pero solo tiene ${card.stamps}/${STAMPS_FOR_REWARD} sellos</span>`),
+      x.coupon && `<span class="tag">Cupón ${escapeHtml(x.coupon)} (10%)</span>`,
+      first && '<span class="tag">⭐ Primera compra: sorpresa</span>',
+      !totalOk && `<span class="tag warn">⚠ El total no coincide con el catálogo${real !== null ? ` (${money(real)})` : ''}</span>`,
+      Number(x.total) >= MIN_ORDER_FOR_STAMP && x.status === 'pendiente' && '<span class="tag">Gana sello al confirmar</span>',
+    ].filter(Boolean).join('');
+    const actions = x.status === 'pendiente'
+      ? `<button class="btn gold" data-set="confirmado" data-id="${x.id}">Confirmar</button><button class="btn ghost" data-set="cancelado" data-id="${x.id}">Cancelar</button>`
+      : `<button class="btn ghost" data-set="pendiente" data-id="${x.id}">Regresar a pendiente</button>`;
+    return `<article class="order-card">
+      <header><b class="order-id">#${x.id}</b><span class="muted small">${fmtDate(x.created_at)}</span></header>
+      <p class="who"><b>${escapeHtml(who.name || 'Sin nombre')}</b>${phone ? ` · <a href="https://wa.me/52${phone}" target="_blank" rel="noopener">WhatsApp ${escapeHtml(phone)}</a>` : ''} · ⭐ ${card.stamps}/${STAMPS_FOR_REWARD}</p>
+      <ul class="order-items">${(Array.isArray(x.items) ? x.items : []).map(it =>
+        `<li><span>${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(Number(it.qty), it.unit === 'pz' ? 'pz' : 'kg'))}</span><span>${money(Number(it.total) || 0)}</span></li>`).join('')}</ul>
+      ${tags ? `<div class="tags">${tags}</div>` : ''}
+      <footer><strong>${money(Number(x.total))}</strong><div class="order-actions">${actions}</div></footer>
+    </article>`;
+  }).join('');
+}
+document.addEventListener('click', async e => {
+  const tab = e.target.closest('[data-status]');
+  if (tab) { adminStatus = tab.dataset.status; return renderAdmin(); }
+  const b = e.target.closest('[data-set]');
+  if (!b) return;
+  b.disabled = true;
+  const { data, error } = await sb.from('orders').update({ status: b.dataset.set }).eq('id', b.dataset.id).select('id');
+  if (error || !data?.length) { b.disabled = false; return toast('No se pudo actualizar el pedido.'); }
+  toast(b.dataset.set === 'confirmado' ? `Pedido #${b.dataset.id} confirmado ⭐` : b.dataset.set === 'cancelado' ? `Pedido #${b.dataset.id} cancelado` : `Pedido #${b.dataset.id} regresó a pendiente`);
+  loadAdmin();
+});
+$('#adminRefresh').addEventListener('click', loadAdmin);
 
 function render() { renderPromos(); renderWeek(); renderCatalog(); renderCart(); renderLoyalty(); }
 render(); resetGame();

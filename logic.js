@@ -77,6 +77,19 @@ function orderMessage(cart, { name = '', address = '', note = '', coupon = '', r
   return [`*Pedido El Marqués Meat Boutique*${code ? ` #${code}` : ''}`, '', ...lines, '', `*Total estimado: ${money(cartTotal(cart))}*`, ...extras].join('\n');
 }
 
+// Para el panel: recalcula el total con los precios del catalogo (el total lo manda el navegador del cliente).
+// Devuelve null si trae un corte desconocido o cantidades invalidas.
+function recomputeTotal(items) {
+  let sum = 0;
+  for (const it of Array.isArray(items) ? items : []) {
+    const p = PRODUCTS.find(x => x.id === it.id);
+    const qty = Number(it.qty);
+    if (!p || !(qty > 0)) return null;
+    sum += p.price * qty;
+  }
+  return Math.round(sum * 100) / 100;
+}
+
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, stampsFromOrders, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, stampsFromOrders, recomputeTotal, orderMessage, whatsappURL, qtyLabel, money };

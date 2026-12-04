@@ -30,6 +30,9 @@ assert.ok(!msg.includes('primera compra'));
 assert.ok(L.FEATURED.every(id => L.PRODUCTS.some(p => p.id === id)), 'destacados existen en catalogo');
 assert.ok(L.PHOTOS.every(id => require('fs').existsSync(`assets/cortes/${id}.jpg`)), 'cada id en PHOTOS tiene su archivo');
 assert.ok(L.orderMessage({ arrachera: 1 }, { code: 42 }).startsWith('*Pedido El Marqués Meat Boutique* #42\n'), 'numero de pedido en el mensaje');
+assert.strictEqual(L.recomputeTotal([{ id: 'ribeye', qty: 0.5 }, { id: 'sazonador', qty: 1 }]), 349 * 0.5 + 59);
+assert.strictEqual(L.recomputeTotal([{ id: 'nope', qty: 1 }]), null, 'corte desconocido');
+assert.strictEqual(L.recomputeTotal([{ id: 'ribeye', qty: -1 }]), null, 'cantidad invalida');
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
 
 console.log('ok');

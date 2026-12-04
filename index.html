@@ -22,6 +22,7 @@
       <button data-go="cortes">Cortes</button>
       <button data-go="lealtad">Tarjeta de sellos</button>
       <button data-go="juego">Juego</button>
+      <button data-go="admin" data-admin hidden>Panel<b class="badge" data-admin-badge hidden></b></button>
     </nav>
     <a class="top-wa" href="https://wa.me/525574580721" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zm-3 5c.3 0 .6 0 .8.5l.8 1.9c.1.3 0 .5-.2.7l-.6.7c.8 1.5 2 2.6 3.5 3.3l.7-.8c.2-.2.4-.3.7-.2l1.9.9c.3.1.4.4.4.7 0 1.2-1 2-2.1 2-3.7-.3-6.8-3.4-7-7C7 9 8 8 9 8z"/></svg><span>55 7458 0721</span></a>
     <button class="top-stamps" id="accountBtn" aria-label="Mi cuenta y sellos"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span data-js="topStamps"></span></button>
@@ -208,6 +209,23 @@
     </div>
   </section>
 
+  <!-- PANEL ADMIN (solo cuentas en la tabla admins) -->
+  <section class="view" id="admin" hidden>
+    <header class="head">
+      <h1>Panel <em>Marqués</em></h1>
+      <p class="muted">Confirma cada pedido cuando cierres la venta por WhatsApp. Al confirmarlo, el cliente gana su sello.</p>
+    </header>
+    <div class="admin-bar">
+      <div class="auth-tabs admin-tabs" role="tablist">
+        <button type="button" data-status="pendiente" class="active">Pendientes <span data-count="pendiente"></span></button>
+        <button type="button" data-status="confirmado">Confirmados <span data-count="confirmado"></span></button>
+        <button type="button" data-status="cancelado">Cancelados <span data-count="cancelado"></span></button>
+      </div>
+      <button type="button" class="btn ghost" id="adminRefresh">Actualizar</button>
+    </div>
+    <div class="admin-list" id="adminList"></div>
+  </section>
+
 </main>
 
 <footer class="site-footer">
@@ -225,6 +243,7 @@
   <button data-go="pedido" aria-label="Pedido"><svg viewBox="0 0 24 24"><path d="M6 6h15l-2 8H8L6 3H3M9 20a1 1 0 1 0 0-.1M18 20a1 1 0 1 0 0-.1"/></svg><span>Pedido</span><b class="badge" data-badge hidden></b></button>
   <button data-go="lealtad" aria-label="Lealtad"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>Sellos</span></button>
   <button data-go="juego" aria-label="Juego"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 2 2 2 3.5C13 8 11 5 12 2z"/></svg><span>Juego</span></button>
+  <button data-go="admin" data-admin hidden aria-label="Panel"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M8 13h4M8 16h7"/></svg><span>Panel</span><b class="badge" data-admin-badge hidden></b></button>
 </nav>
 
 <dialog class="auth" id="authDialog" aria-labelledby="authTitle">

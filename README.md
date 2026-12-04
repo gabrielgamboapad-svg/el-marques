@@ -8,7 +8,7 @@ Web app instalable (PWA): HTML/CSS/JS sin build + Supabase para cuentas y sellos
 - **Juego:** "El Término Perfecto", un intento al día; si gana, cupón de 10 %.
 
 ## Panel de administrador (confirmar pedidos)
-Las cuentas en la tabla `admins` ven la pestaña **Panel**: pedidos pendientes, confirmados y cancelados, con
+Las cuentas en la tabla `admins` solo ven el **Panel** (sin tienda, sellos ni juego) y un botón de cerrar sesión: pedidos pendientes, confirmados y cancelados, con
 el WhatsApp del cliente, sus sellos, cupón, primera compra y avisos si el total no coincide con el catálogo
 o si pide su regalo sin tener 6 sellos. **Confirmar** le da el sello al cliente.
 

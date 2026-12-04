@@ -17,7 +17,8 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6
 
 // ---------- Navegacion ----------
 function show(id) {
-  if (!document.getElementById(id) || (id === 'admin' && !isAdmin)) id = 'inicio';
+  if (isAdmin) id = 'admin';                         // la cuenta admin solo usa el Panel
+  else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
   if (id === 'admin') loadAdmin();
   document.querySelectorAll('.view').forEach(v => (v.hidden = v.id !== id));
   document.querySelectorAll('.tabs button, .topnav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
@@ -198,9 +199,11 @@ async function loadAccount() {
   } else { profile = null; orderList = []; isAdmin = false; }
   ({ stamps, pending } = stampsFromOrders(orderList));
   document.querySelectorAll('[data-admin]').forEach(e => (e.hidden = !isAdmin));
+  document.body.classList.toggle('admin-mode', isAdmin);
   render();
-  const want = location.hash.slice(1) || 'inicio';    // abrir el panel si se cargo con #admin, sin saltar al inicio de la pagina
-  if (document.getElementById(want)?.hidden) show(want); else if (want === 'admin') loadAdmin();
+  const want = isAdmin ? 'admin' : location.hash.slice(1) === 'admin' ? 'inicio' : location.hash.slice(1) || 'inicio';
+  if (document.querySelector('.view:not([hidden])')?.id !== want) show(want);   // sin saltar al inicio si ya esta ahi
+  else if (want === 'admin') loadAdmin();
 }
 // Al volver de WhatsApp (o de otra app) se refrescan sellos: el admin pudo haber confirmado.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user) loadAccount(); });
@@ -233,7 +236,7 @@ $('#authClose').addEventListener('click', () => dlg.close());
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-auth]');
   if (a) openAuth(a.dataset.auth);
-  if (e.target.closest('#logoutBtn')) sb.auth.signOut().then(() => toast('Sesión cerrada'));
+  if (e.target.closest('#logoutBtn, [data-logout]')) sb.auth.signOut().then(() => toast('Sesión cerrada'));
 });
 $('#accountBtn').addEventListener('click', () => (user ? (location.hash = 'lealtad') : openAuth('login', 'Entra para ver tus sellos y hacer tu pedido.')));
 

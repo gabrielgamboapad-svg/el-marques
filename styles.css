@@ -316,6 +316,11 @@ h2.display::before, h2.display::after { content: none; }
 .pending-note { display: block; margin-top: 8px; font: 500 14px var(--sans); color: var(--ember); }
 
 /* ================= Panel de administrador ================= */
+/* Cuenta admin: la app se vuelve solo el Panel de pedidos */
+.admin-mode .topnav, .admin-mode .top-wa, .admin-mode .top-stamps, .admin-mode .top-cart, .admin-mode .tabs { display: none !important; }
+body.admin-mode { padding-bottom: 0; }
+.top-logout { margin-left: auto; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-weight: 600; font-size: 14px; }
+.top-logout:hover { background: var(--gold-grad); color: #1a1407; }
 .topnav button[data-go="admin"], .tabs button[data-go="admin"] { position: relative; }
 .topnav .badge { top: -4px; right: -6px; }
 .admin-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }

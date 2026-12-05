@@ -41,3 +41,6 @@ Regalo, mínimo para sello y número de WhatsApp: arriba de `logic.js` (los prod
 python -m http.server 5173   # abrir http://localhost:5173
 node test.js                 # check de la lógica
 ```
+
+## Publicar cambios
+Cada vez que cambies `app.js`, `logic.js` o `styles.css`, sube el número `?v=` en `index.html` para que los celulares bajen la versión nueva al instante.

@@ -459,12 +459,6 @@ function renderAdmin() {
   const demand = {};
   real.filter(isOpen).forEach(x => (Array.isArray(x.items) ? x.items : []).forEach(it => (demand[it.id] = (demand[it.id] || 0) + Number(it.qty))));
 
-  // Antes de confirmar, el inventario real tiene que estar cargado.
-  const zero = PRODUCTS.filter(p => p.active !== false && (stock[p.id] ?? 0) <= 0);
-  $('#ordersStockNote').hidden = !zero.length;
-  $('#ordersStockNote').innerHTML = `<b>${zero.length} ${zero.length === 1 ? 'producto activo tiene' : 'productos activos tienen'} existencia 0 en el sistema.</b>
-    Corrige el inventario real en <button type="button" class="link-btn" data-section="inventario">Inventario</button> (Entradas o Ajustes) antes de confirmar pedidos.`;
-
   const list = real.filter(x => x.status === adminStatus);
   if (!list.length) return ($('#adminList').innerHTML = `<p class="empty muted">No hay pedidos ${EMPTY_LABEL[adminStatus]}.</p>`);
   const fmtDate = d => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });

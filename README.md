@@ -20,6 +20,7 @@ insert into public.admins (user_id) select id from auth.users where email = 'cor
 ## Inventario (Panel → Productos / Inventario)
 - **Productos** (tabla `productos`): agregar, editar, activar o suspender. Un producto suspendido no aparece en la tienda pero conserva su historial. La tienda carga el catálogo desde aquí.
 - **Movimientos** (tabla `movimientos`: `idproducto`, `tipodemovimiento` = Entrada/Salida, `cantidad`). La existencia inicial se registra como una Entrada. No se puede sacar más de lo que hay.
+- **Pedidos e inventario:** al **confirmar** un pedido se registra una Salida por cada corte (nota "Pedido #id"); si no alcanza la existencia, no deja confirmar. Si un pedido confirmado se cancela o regresa a pendiente, se devuelve con una Entrada.
 - **Existencias actuales** (vista `existencias`):
 ```sql
 select idproducto, nombre, existencia, unidad from public.existencias order by idproducto;

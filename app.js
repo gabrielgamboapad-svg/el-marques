@@ -12,7 +12,7 @@ let coupon = store.get('coupon', '');
 let user = null, profile = null, orderList = [], stamps = 0, pending = 0, isAdmin = false;
 
 const $ = s => document.querySelector(s);
-const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); };
+const toast = (msg, ms = 2200) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>';
 
 // ---------- Navegacion ----------
@@ -290,16 +290,17 @@ authForm.addEventListener('submit', async e => {
 
 // ---------- Panel de administrador ----------
 // ponytail: trae los ultimos 500 pedidos y todos los perfiles; paginar cuando haya miles.
-let adminData = { orders: [], profiles: [] }, adminStatus = 'pendiente';
+let adminData = { orders: [], profiles: [], stock: {} }, adminStatus = 'pendiente';
 async function loadAdmin() {
   if (!isAdmin) return;
   $('#adminList').innerHTML = '<p class="muted">Cargando pedidos…</p>';
-  const [o, p] = await Promise.all([
+  const [o, p, st] = await Promise.all([
     sb.from('orders').select('id, user_id, items, total, coupon, redeem, status, created_at').order('created_at', { ascending: false }).limit(500),
     sb.from('profiles').select('id, name, phone'),
+    sb.from('existencias').select('clave, existencia'),
   ]);
-  if (o.error || p.error) return ($('#adminList').innerHTML = '<p class="muted">No se pudieron cargar los pedidos. Toca Actualizar.</p>');
-  adminData = { orders: o.data, profiles: p.data };
+  if (o.error || p.error || st.error) return ($('#adminList').innerHTML = '<p class="muted">No se pudieron cargar los pedidos. Toca Actualizar.</p>');
+  adminData = { orders: o.data, profiles: p.data, stock: Object.fromEntries(st.data.map(x => [x.clave, Number(x.existencia)])) };
   renderAdmin();
 }
 function renderAdmin() {
@@ -331,6 +332,7 @@ function renderAdmin() {
       first && '<span class="tag">⭐ Primera compra: sorpresa</span>',
       !totalOk && `<span class="tag warn">⚠ El total no coincide con el catálogo${real !== null ? ` (${money(real)})` : ''}</span>`,
       Number(x.total) >= MIN_ORDER_FOR_STAMP && x.status === 'pendiente' && '<span class="tag">Gana sello al confirmar</span>',
+      x.status === 'pendiente' && '<span class="tag">📦 Descuenta inventario al confirmar</span>',
     ].filter(Boolean).join('');
     const actions = x.status === 'pendiente'
       ? `<button class="btn gold" data-set="confirmado" data-id="${x.id}">Confirmar</button><button class="btn ghost" data-set="cancelado" data-id="${x.id}">Cancelar</button>`
@@ -338,8 +340,10 @@ function renderAdmin() {
     return `<article class="order-card">
       <header><b class="order-id">#${x.id}</b><span class="muted small">${fmtDate(x.created_at)}</span></header>
       <p class="who"><b>${escapeHtml(who.name || 'Sin nombre')}</b>${phone ? ` · <a href="https://wa.me/52${phone}" target="_blank" rel="noopener">WhatsApp ${escapeHtml(phone)}</a>` : ''} · ⭐ ${card.stamps}/${STAMPS_FOR_REWARD}</p>
-      <ul class="order-items">${(Array.isArray(x.items) ? x.items : []).map(it =>
-        `<li><span>${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(Number(it.qty), it.unit === 'pz' ? 'pz' : 'kg'))}</span><span>${money(Number(it.total) || 0)}</span></li>`).join('')}</ul>
+      <ul class="order-items">${(Array.isArray(x.items) ? x.items : []).map(it => {
+        const unit = it.unit === 'pz' ? 'pz' : 'kg', have = adminData.stock[it.id] ?? 0, short = x.status === 'pendiente' && have < Number(it.qty);
+        return `<li><span>${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(Number(it.qty), unit))}${short ? ` <span class="tag warn">hay ${fmtQty(have, unit)} ${unit}</span>` : ''}</span><span>${money(Number(it.total) || 0)}</span></li>`;
+      }).join('')}</ul>
       ${tags ? `<div class="tags">${tags}</div>` : ''}
       <footer><strong>${money(Number(x.total))}</strong><div class="order-actions">${actions}</div></footer>
     </article>`;
@@ -352,8 +356,16 @@ document.addEventListener('click', async e => {
   if (!b) return;
   b.disabled = true;
   const { data, error } = await sb.from('orders').update({ status: b.dataset.set }).eq('id', b.dataset.id).select('id');
-  if (error || !data?.length) { b.disabled = false; return toast('No se pudo actualizar el pedido.'); }
-  toast(b.dataset.set === 'confirmado' ? `Pedido #${b.dataset.id} confirmado ⭐` : b.dataset.set === 'cancelado' ? `Pedido #${b.dataset.id} cancelado` : `Pedido #${b.dataset.id} regresó a pendiente`);
+  if (error || !data?.length) {
+    b.disabled = false;
+    const m = error && /Existencia insuficiente de (.+): hay ([\d.]+), se quieren sacar ([\d.]+)/.exec(error.message);
+    return m ? toast(`No alcanza el inventario de ${m[1]}: hay ${Number(m[2])}, el pedido pide ${Number(m[3])}. Registra una Entrada primero.`, 6000)
+             : toast('No se pudo actualizar el pedido.');
+  }
+  const wasConfirmed = adminData.orders.find(o => String(o.id) === b.dataset.id)?.status === 'confirmado';
+  toast(b.dataset.set === 'confirmado' ? `Pedido #${b.dataset.id} confirmado ⭐ · inventario descontado`
+    : wasConfirmed ? `Pedido #${b.dataset.id} ${b.dataset.set === 'cancelado' ? 'cancelado' : 'regresó a pendiente'} · inventario devuelto`
+    : `Pedido #${b.dataset.id} ${b.dataset.set === 'cancelado' ? 'cancelado' : 'regresó a pendiente'}`, 3500);
   loadAdmin();
 });
 $('#adminRefresh').addEventListener('click', loadAdmin);

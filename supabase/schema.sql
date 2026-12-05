@@ -147,3 +147,46 @@ group by p.idproducto;
 revoke all on public.existencias from anon, authenticated;
 grant select on public.existencias to authenticated;
 -- Uso:  select idproducto, nombre, existencia, unidad from public.existencias order by idproducto;
+
+-- ============ Salida automatica al confirmar pedido (migracion salida_por_pedido_confirmado) ============
+-- validar_salida ahora incluye el nombre del producto en el mensaje:
+create or replace function private.validar_salida()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare actual numeric; prod text;
+begin
+  if new.tipodemovimiento = 'Salida' then
+    select nombre into prod from public.productos where idproducto = new.idproducto for update;
+    select coalesce(sum(case tipodemovimiento when 'Entrada' then cantidad else -cantidad end), 0)
+      into actual from public.movimientos where idproducto = new.idproducto;
+    if actual < new.cantidad then
+      raise exception 'Existencia insuficiente de %: hay %, se quieren sacar %', prod, actual, new.cantidad using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end $$;
+
+-- Al confirmar un pedido se registra una Salida por cada corte; si un pedido confirmado se cancela
+-- o regresa a pendiente, se devuelve con una Entrada. Si no alcanza la existencia, no se confirma.
+create or replace function private.inventario_por_pedido()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare it jsonb; pid bigint; qty numeric;
+begin
+  if new.status = old.status or (new.status <> 'confirmado' and old.status <> 'confirmado') then
+    return new;
+  end if;
+  for it in select value from jsonb_array_elements(new.items) loop
+    select idproducto into pid from public.productos where clave = it ->> 'id';
+    qty := case when (it ->> 'qty') ~ '^[0-9]+(\.[0-9]+)?$' then (it ->> 'qty')::numeric end;
+    continue when pid is null or qty is null or qty <= 0;
+    insert into public.movimientos (idproducto, tipodemovimiento, cantidad, nota, usuario)
+    values (pid,
+            case when new.status = 'confirmado' then 'Salida' else 'Entrada' end,
+            round(qty, 3),
+            case when new.status = 'confirmado' then 'Pedido #' || new.id else 'Devolución pedido #' || new.id || ' (' || new.status || ')' end,
+            auth.uid());
+  end loop;
+  return new;
+end $$;
+revoke execute on function private.inventario_por_pedido() from public, anon, authenticated;
+create trigger inventario_por_pedido after update of status on public.orders
+  for each row execute function private.inventario_por_pedido();

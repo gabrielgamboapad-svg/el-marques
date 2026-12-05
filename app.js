@@ -14,7 +14,7 @@ if (coupon && !isCouponValid(coupon)) coupon = null;
 store.set('coupon', coupon);
 const fmtDay = iso => new Date(iso).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
 const couponText = c => `${c.code} (${c.pct}% de descuento, vence el ${fmtDay(c.expires)})`;
-let user = null, profile = null, orderList = [], stamps = 0, pending = 0, isAdmin = false;
+let user = null, profile = null, orderList = [], stamps = 0, pending = 0, isAdmin = false, ordersSig = '';
 
 const $ = s => document.querySelector(s);
 const toast = (msg, ms = 2200) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
@@ -26,6 +26,7 @@ function show(id) {
   if (isAdmin) id = 'admin';                         // la cuenta admin solo usa el Panel
   else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
   if (id === 'admin') refreshAdmin();
+  if (id === 'pedidos') markOrdersSeen();
   document.querySelectorAll('.view').forEach(v => (v.hidden = v.id !== id));
   document.querySelectorAll('.topnav button, .drawer-nav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
   scrollTo(0, 0);
@@ -744,14 +745,18 @@ document.addEventListener('click', async e => {
 const STATUS_LABEL = { pendiente: 'Recibido', revision: 'En revisión', confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado' };
 const fmtWhen = d => new Date(d).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 function renderMyOrders() {
-  const active = orderList.filter(o => o.status === 'pendiente' || o.status === 'confirmado').length;
-  $('#menuBadge').hidden = !user || !active; $('#menuBadge').textContent = active;
+  // Numero de pedidos en curso: se muestra solo si hay algo nuevo desde la ultima vez que abrio el Menu o Mis pedidos.
+  const activeList = orderList.filter(o => o.status === 'pendiente' || o.status === 'revision' || o.status === 'confirmado');
+  const active = activeList.length;
+  ordersSig = activeList.map(o => `${o.id}:${o.status}`).sort().join(',');
+  const showBadge = !!user && active > 0 && ordersSig !== store.get('ordersSeen', '');
+  $('#menuBadge').hidden = !showBadge; $('#menuBadge').textContent = active;
   $('#drawerLogout').hidden = !user;
   $('#drawerAccount').innerHTML = user
     ? `Hola, <b>${escapeHtml((profile?.name || user.email || '').split(' ')[0])}</b> <br><span class="muted">Tarjeta Marqués: ${Math.min(stamps, STAMPS_FOR_REWARD)} de ${STAMPS_FOR_REWARD} sellos${pending ? ` · ${pending} por confirmar` : ''}</span>`
     : `<b>Entra o crea tu cuenta</b> para juntar sellos y ver aquí el seguimiento de tus pedidos.
        <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span>`;
-  document.querySelectorAll('[data-orders-badge]').forEach(e => { e.hidden = !user || !active; e.textContent = active; });
+  document.querySelectorAll('[data-orders-badge]').forEach(e => { e.hidden = !showBadge; e.textContent = active; });
   const list = $('#myOrdersList');
   if (!user) return (list.innerHTML = `<div class="empty-box"><p>Con tu cuenta verás aquí <b>cuándo confirmamos y entregamos</b> cada pedido, y juntarás sellos para tu regalo.</p>
     <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span></div>`);
@@ -821,7 +826,8 @@ function notifyStatusChanges() {
 
 // ---------- Menú hamburguesa ----------
 const menuDlg = $('#menuDialog');
-function openMenu() { renderMyOrders(); if (!menuDlg.open) menuDlg.showModal(); }
+function markOrdersSeen() { store.set('ordersSeen', ordersSig); renderMyOrders(); }
+function openMenu() { renderMyOrders(); markOrdersSeen(); if (!menuDlg.open) menuDlg.showModal(); }
 $('#menuBtn').addEventListener('click', openMenu);
 $('#menuClose').addEventListener('click', () => menuDlg.close());
 // Se cierra al tocar fuera o al elegir una opción (la navegación la hace el manejador general de data-go / data-auth).

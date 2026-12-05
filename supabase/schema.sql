@@ -251,3 +251,41 @@ begin
   end loop;
   return new;
 end $$;
+
+-- ============ Revisión, pruebas y cupones (migracion revision_pruebas_cupones) ============
+-- Pedidos: es_prueba (no cuenta en sellos ni inventario), posible_prueba (aviso al admin), direccion, nota,
+-- subtotal/descuento y estado 'revision'. Los 4 pedidos existentes quedaron con posible_prueba = true.
+alter table public.orders add column es_prueba boolean not null default false;
+alter table public.orders add column posible_prueba boolean not null default false;
+alter table public.orders add column direccion text check (char_length(direccion) <= 200);
+alter table public.orders add column nota text check (char_length(nota) <= 300);
+alter table public.orders add column subtotal numeric(10,2) check (subtotal >= 0);
+alter table public.orders add column descuento numeric(10,2) not null default 0 check (descuento >= 0);
+alter table public.orders drop constraint orders_status_check;
+alter table public.orders add constraint orders_status_check check (status in ('pendiente', 'revision', 'confirmado', 'entregado', 'cancelado'));
+grant insert (direccion, nota, subtotal) on public.orders to anon, authenticated;
+grant update (es_prueba, posible_prueba) on public.orders to authenticated;
+
+-- Cupones: codigo unico generado por la app; porcentaje (10) y vigencia (7 dias, fin de dia CDMX) los pone la BD.
+create table public.cupones (
+  codigo text primary key check (codigo ~ '^MARQUES-[A-Z0-9]{4,8}$'),
+  pct int not null default 10 check (pct = 10),
+  creado timestamptz not null default now(),
+  vence timestamptz not null default ((date_trunc('day', now() at time zone 'America/Mexico_City') + interval '8 days' - interval '1 second') at time zone 'America/Mexico_City'),
+  check (vence <= creado + interval '8 days')
+);
+-- RLS: cualquiera registra (insert codigo); solo admin lee. orders.coupon -> cupones (FK not valid por el cupon viejo del #10).
+-- Indice unico parcial: un cupon solo en un pedido no cancelado. Trigger preparar_pedido (BEFORE INSERT):
+-- valida cupon (existe, no vencido, no usado) y calcula descuento y total = subtotal - descuento.
+
+-- Productos: minimo (alerta "Bajo minimo").
+alter table public.productos add column minimo numeric(12,3) not null default 0 check (minimo >= 0);
+
+-- Movimientos: motivo (normal/pedido/devolucion/ajuste; ajuste exige nota), idpedido, y marca de auditoria
+-- (normal/prueba/reversado/revision) con marca_nota, marcado_por y marcado_at. Nunca se borran.
+-- La existencia cuenta solo marca normal o revision (trigger actualizar_existencia recalcula; vista existencias filtra).
+-- inventario_por_pedido: idempotente (compara lo que ya salio por el pedido contra lo que debe estar fuera),
+-- ignora pedidos de prueba y, al marcar un pedido como prueba, marca sus movimientos como 'prueba'.
+-- validar_salida: "Inventario insuficiente de X: se solicitan N kg y solo hay M kg disponibles".
+-- Datos: movimientos 29, 30, 34 y 35 (pares del pedido #10 que se anulan) marcados como 'reversado'.
+-- Texto completo de la migracion: Supabase -> Database -> Migrations -> revision_pruebas_cupones.

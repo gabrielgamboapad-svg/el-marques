@@ -20,6 +20,12 @@ Dar acceso a una cuenta ya registrada (Supabase → SQL Editor):
 insert into public.admins (user_id) select id from auth.users where email = 'correo@ejemplo.com';
 ```
 
+## Pedidos de prueba y revisión
+- Estados: **Pendiente → (En revisión) → Confirmado → Entregado**, o Cancelado.
+- No deja **confirmar** si no alcanza el inventario (aviso en la tarjeta y botón bloqueado; la base de datos también lo impide).
+- **Pruebas:** cualquier pedido se puede marcar como prueba (pestaña *Pruebas*): no cuenta en sellos ni inventario; sus movimientos se marcan "prueba", no se borran.
+- Los pedidos creados antes de este cambio muestran "¿Es un pedido real?" para que el admin decida.
+
 ## Inventario (Panel → Productos / Inventario)
 - **Productos** (tabla `productos`): agregar, editar, activar o suspender. Un producto suspendido no aparece en la tienda pero conserva su historial. La tienda carga el catálogo desde aquí.
 - **Movimientos** (tabla `movimientos`: `idproducto`, `tipodemovimiento` = Entrada/Salida, `cantidad`). La cantidad se captura en kilos o gramos (se guarda en kg); piezas para productos por pieza. La existencia inicial se registra como una Entrada. No se puede sacar más de lo que hay.

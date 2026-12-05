@@ -203,12 +203,45 @@ details[open].my-order { border-color: var(--gold); }
   .topbar .top-cart { margin-left: auto; }
   .admin-sections button { padding: 9px 4px; }
   .admin-bar { flex-direction: column; align-items: stretch; }
-  #admin .admin-tabs { grid-template-columns: 1fr 1fr; width: 100%; max-width: none; border-radius: 18px; overflow: visible; }   /* #admin: gana a la regla general de abajo */
+  #admin .admin-tabs { grid-template-columns: 1fr 1fr 1fr; width: 100%; max-width: none; border-radius: 18px; overflow: visible; }   /* #admin: gana a la regla general de abajo */
   #admin .admin-tabs button { border-radius: 14px; }
   #adminRefresh { align-self: flex-end; }
   .order-card footer { flex-direction: column; align-items: stretch; gap: 12px; }
   .order-actions .btn { flex: 1 1 auto; }
 }
+
+/* Subtotal y descuento del cupon */
+.sub-row { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+.sub-row.disc { color: var(--wa); }
+.order-detail tfoot tr.sub td { font: 500 14px var(--sans); color: var(--muted); padding-top: 4px; }
+
+/* Panel: avisos de pedidos, estados y pruebas */
+.order-warn { padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; border: 1px solid rgba(255,190,90,.5); background: rgba(255,190,90,.08); color: #f0e2c4; }
+.order-warn b { color: #ffd28a; }
+.order-warn.danger { border-color: rgba(255,90,60,.6); background: rgba(255,70,40,.1); }
+.order-warn.danger b { color: #ff9b85; }
+.warn-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.warn-actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-size: 13px; font-weight: 600; }
+.warn-actions button:first-child { background: var(--gold-grad); color: #1a1407; border-color: transparent; }
+.tag.danger { border-color: rgba(255,90,60,.7); color: #ff9b85; }
+.order-card.cant { border-color: rgba(255,90,60,.45); }
+.order-card.is-test { opacity: .8; border-style: dashed; }
+.order-card .btn:disabled { opacity: .4; cursor: not-allowed; filter: grayscale(1); }
+.state-pill { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.state-pendiente, .state-revision { color: #ffd28a; border-color: rgba(255,190,90,.5); }
+.state-confirmado { color: var(--gold); border-color: var(--gold); }
+.state-entregado { color: var(--wa); border-color: rgba(37,211,102,.5); }
+.state-cancelado { color: #ff9b85; border-color: rgba(255,90,60,.5); }
+.order-total { display: grid; gap: 2px; }
+.order-card .link-btn { justify-self: start; font-size: 13px; }
+
+/* Inventario: alerta, historial y marcas */
+.stock-alert { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,90,60,.5); background: rgba(255,70,40,.08); font-size: 14px; line-height: 1.5; }
+.stock-alert b { color: #ff9b85; }
+.hist-filter { max-width: 420px; }
+.data-table tr.marked td { opacity: .55; text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
+.data-table tr.marked td:last-child { opacity: 1; text-decoration: none; }
+.mark-select { padding: 6px 8px; font-size: 12px; border-radius: 8px; }
 
 /* Pedido */
 #checkout { display: grid; gap: 12px; }
@@ -459,7 +492,7 @@ h2.display::before, h2.display::after { content: none; }
 .top-logout:hover { background: var(--gold-grad); color: #1a1407; }
 .topnav button[data-go="admin"], .topnav button[data-go="pedidos"] { position: relative; }
 .admin-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.admin-tabs { grid-template-columns: repeat(4, auto); flex: 1; max-width: 640px; overflow-x: auto; }
+.admin-tabs { grid-template-columns: repeat(6, auto); flex: 1; max-width: 900px; overflow-x: auto; }
 .admin-tabs button { white-space: nowrap; padding-inline: 12px; }
 .admin-tabs span { opacity: .8; }
 .admin-bar .btn { padding: 10px 18px; font-size: 14px; }
@@ -509,7 +542,7 @@ select option { background: #141316; }
 .t-out { color: #ffb27a; font-weight: 600; }
 .qty-out { color: #ffb27a; }
 @media (min-width: 900px) {
-  #productForm { grid-template-columns: 2fr 2fr 1fr 1fr; align-items: end; }
+  #productForm { grid-template-columns: 2fr 2fr 1fr 1fr 1fr; align-items: end; }
   #moveForm { grid-template-columns: 2fr 1fr 1fr 1fr 2fr; align-items: end; }
   .admin-form h3, .admin-form .auth-msg, .admin-form .form-actions { grid-column: 1 / -1; }
 }

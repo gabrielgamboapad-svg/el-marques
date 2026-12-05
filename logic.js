@@ -78,8 +78,9 @@ function changeQty(cart, id, dir) {
 function stampsFromOrders(orders) {
   let stamps = 0, pending = 0;
   for (const o of [...orders].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))) {
-    const counts = Number(o.total) >= MIN_ORDER_FOR_STAMP;
-    if (o.status === 'pendiente') { if (counts) pending++; continue; }
+    if (o.es_prueba) continue;                                            // pedidos de prueba no cuentan
+    const counts = Number(o.subtotal ?? o.total) >= MIN_ORDER_FOR_STAMP;   // el descuento del cupon no quita el sello
+    if (o.status === 'pendiente' || o.status === 'revision') { if (counts) pending++; continue; }
     if (o.status !== 'confirmado' && o.status !== 'entregado') continue;   // entregado = confirmado y ya en manos del cliente
     if (o.redeem) stamps = 0;
     if (counts && stamps < STAMPS_FOR_REWARD) stamps++;
@@ -87,18 +88,36 @@ function stampsFromOrders(orders) {
   return { stamps, pending };
 }
 
-function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = '', redeem = false, first = false, code = '' } = {}) {
+// Descuento del cupon (la base de datos lo vuelve a calcular al guardar el pedido).
+function applyDiscount(subtotal, pct = 0) {
+  const descuento = Math.round(subtotal * pct) / 100;
+  return { subtotal, descuento, total: Math.round((subtotal - descuento) * 100) / 100 };
+}
+
+// Cortes de un pedido que no alcanzan con la existencia. stock: { clave: cantidad }
+const fmtNum = n => Number(n).toLocaleString('es-MX', { maximumFractionDigits: 3 });
+function shortages(items, stock) {
+  return (Array.isArray(items) ? items : []).filter(it => (stock[it.id] ?? 0) + 1e-9 < Number(it.qty))
+    .map(it => ({ id: it.id, name: it.name, unit: it.unit === 'pz' ? 'pz' : 'kg', need: Number(it.qty), have: stock[it.id] ?? 0 }));
+}
+const shortageText = s => `Inventario insuficiente: se solicitan ${fmtNum(s.need)} ${s.unit} de ${s.name} y solo hay ${fmtNum(s.have)} ${s.unit} disponibles`;
+
+// coupon: { code, pct, until } (until = fecha de vencimiento ya escrita)
+function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = null, redeem = false, first = false, code = '' } = {}) {
   const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} = ${money(l.total)}`);
   const extras = [
     first && '🎁 Es mi primera compra (sorpresa)',
-    coupon && `Cupón: ${coupon}`,
     redeem && `🎁 Canjeo mi tarjeta de lealtad: ${REWARD}`,
     name && `Nombre: ${name}`,
     phone && `WhatsApp: ${phone}`,
     address && `Entrega: ${address}`,
     note && `Nota: ${note}`,
   ].filter(Boolean);
-  return [`*Pedido El Marqués Meat Boutique*${code ? ` #${code}` : ''}`, '', ...lines, '', `*Total estimado: ${money(cartTotal(cart))}*`, ...extras].join('\n');
+  const t = applyDiscount(cartTotal(cart), coupon ? coupon.pct : 0);
+  const totals = coupon
+    ? [`Subtotal: ${money(t.subtotal)}`, `Descuento ${coupon.pct}% (cupón ${coupon.code}${coupon.until ? `, vence ${coupon.until}` : ''}): -${money(t.descuento)}`, `*Total estimado: ${money(t.total)}*`]
+    : [`*Total estimado: ${money(t.total)}*`];
+  return [`*Pedido El Marqués Meat Boutique*${code ? ` #${code}` : ''}`, '', ...lines, '', ...totals, ...extras].join('\n');
 }
 
 // Para el panel: recalcula el total con los precios del catalogo (el total lo manda el navegador del cliente).
@@ -155,4 +174,4 @@ function msToMidnight(now = new Date()) {
 
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, applyDiscount, shortages, shortageText, fmtNum, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };

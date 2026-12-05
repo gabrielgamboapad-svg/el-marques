@@ -71,6 +71,18 @@ assert.ok(!L.isCouponValid({ code: 'MARQUES-AB12', expires: exp.toISOString() },
 assert.ok(!L.isCouponValid(null) && !L.isCouponValid(''), 'sin cupon');
 assert.strictEqual(L.msToMidnight(t0), 3.5 * 3600e3, 'faltan 3 h 30 min para volver a jugar');
 assert.ok(L.orderMessage({ arrachera: 1 }, { phone: '5512345678', code: 'W-AB12CD' }).includes('WhatsApp: 5512345678'));
+// Pruebas / revision / descuento en sellos
+assert.deepStrictEqual(L.stampsFromOrders([{ ...o(1, M, 'confirmado'), es_prueba: true }, o(2, M, 'revision')]), { stamps: 0, pending: 1 }, 'prueba no cuenta; revision es pendiente');
+assert.strictEqual(L.stampsFromOrders([{ ...o(1, M - 50, 'confirmado'), subtotal: M }]).stamps, 1, 'el sello se mide antes del descuento');
+// Cupon: descuento y mensaje
+assert.deepStrictEqual(L.applyDiscount(200, 10), { subtotal: 200, descuento: 20, total: 180 });
+assert.deepStrictEqual(L.applyDiscount(72.25, 10), { subtotal: 72.25, descuento: 7.23, total: 65.02 }, 'mismo redondeo que la base de datos');
+const mc = L.orderMessage({ arrachera: 1 }, { coupon: { code: 'MARQUES-AB12CD', pct: 10, until: '12 dic' } });
+assert.ok(mc.includes('Subtotal: $279') && mc.includes('Descuento 10% (cupón MARQUES-AB12CD, vence 12 dic): -$27.90') && mc.includes('*Total estimado: $251.10*'), mc);
+// Inventario insuficiente
+const sh = L.shortages([{ id: 'arrachera', name: 'Arrachera', qty: 2, unit: 'kg' }, { id: 'aguja', name: 'Aguja', qty: 0.25, unit: 'kg' }], { aguja: 0.25 });
+assert.deepStrictEqual(sh.map(x => x.id), ['arrachera'], 'justo lo que hay si alcanza');
+assert.strictEqual(L.shortageText(sh[0]), 'Inventario insuficiente: se solicitan 2 kg de Arrachera y solo hay 0 kg disponibles');
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
 
 console.log('ok');

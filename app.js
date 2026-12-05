@@ -26,7 +26,7 @@ function show(id) {
   else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
   if (id === 'admin') refreshAdmin();
   document.querySelectorAll('.view').forEach(v => (v.hidden = v.id !== id));
-  document.querySelectorAll('.tabs button, .topnav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
+  document.querySelectorAll('.tabs button, .topnav button, .drawer-nav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
   scrollTo(0, 0);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
@@ -165,7 +165,8 @@ async function sendOrder() {
   if (user) {
     await loadAccount();
     toast(redeem ? '¡Pedido enviado! Disfruta tu regalo 🎁' : '¡Pedido enviado! Tu sello se suma al confirmarlo ⭐', 3500);
-    location.hash = 'pedido';                        // ahi ve el seguimiento de su pedido
+    location.hash = 'inicio';
+    openMenu();                                      // en el Menú ve el seguimiento de su pedido
   } else {
     render();
     toast('¡Pedido enviado! Te confirmamos por WhatsApp. Crea tu cuenta para seguir tus pedidos y ganar sellos.', 5000);
@@ -632,9 +633,15 @@ document.addEventListener('click', async e => {
 const STATUS_LABEL = { pendiente: 'Recibido', confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado' };
 const fmtWhen = d => new Date(d).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 function renderMyOrders() {
-  const box = $('#myOrders');
-  box.hidden = !user || isAdmin || !orderList.length;
-  if (box.hidden) return;
+  const active = orderList.filter(o => o.status === 'pendiente' || o.status === 'confirmado').length;
+  $('#menuBadge').hidden = !user || !active; $('#menuBadge').textContent = active;
+  $('#drawerLogout').hidden = !user;
+  $('#drawerAccount').innerHTML = user
+    ? `Hola, <b>${escapeHtml((profile?.name || user.email || '').split(' ')[0])}</b> 👋<br><span class="muted">Tarjeta Marqués: ⭐ ${Math.min(stamps, STAMPS_FOR_REWARD)} de ${STAMPS_FOR_REWARD} sellos${pending ? ` · ⏳ ${pending} por confirmar` : ''}</span>`
+    : `<b>Entra o crea tu cuenta</b> para juntar sellos y ver aquí el seguimiento de tus pedidos.
+       <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span>`;
+  if (!user) return ($('#myOrdersList').innerHTML = '<p class="muted small">Con tu cuenta verás aquí cuándo confirmamos y entregamos tu pedido.</p>');
+  if (!orderList.length) return ($('#myOrdersList').innerHTML = '<p class="muted small">Aún no tienes pedidos. ¡Arma el primero en Cortes!</p>');
   const steps = ['pendiente', 'confirmado', 'entregado'];
   $('#myOrdersList').innerHTML = [...orderList].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 5).map(o => {
     const at = steps.indexOf(o.status);
@@ -663,8 +670,16 @@ function notifyStatusChanges() {
     seen[o.id] = o.status;
   }
   store.set('seenStatus', seen);
-  if (msgs.length) toast(msgs.join(' · '), 6000);
+  if (msgs.length) toast(msgs.join(' · ') + ' · Míralo en Menú', 6000);
 }
+
+// ---------- Menú hamburguesa ----------
+const menuDlg = $('#menuDialog');
+function openMenu() { renderMyOrders(); if (!menuDlg.open) menuDlg.showModal(); }
+$('#menuBtn').addEventListener('click', openMenu);
+$('#menuClose').addEventListener('click', () => menuDlg.close());
+// Se cierra al tocar fuera o al elegir una opción (la navegación la hace el manejador general de data-go / data-auth).
+menuDlg.addEventListener('click', e => { if (e.target === menuDlg || e.target.closest('[data-go], [data-auth], [data-logout]')) menuDlg.close(); });
 
 function render() { renderPromos(); renderMyOrders(); renderCatalog(); renderCart(); renderLoyalty(); }
 render(); resetGame();

@@ -137,6 +137,51 @@ h2::after { background: linear-gradient(90deg, var(--gold), transparent); }
 .steps-cancel { font-size: 14px; color: #ffb27a; }
 @media (min-width: 900px) { #myOrdersList { grid-template-columns: repeat(2, 1fr); } }
 
+/* Ningun bloque de una pantalla puede ensanchar la pagina (en celular empujaba todo a la derecha) */
+.view > *, [data-panel] > *, .admin-bar > *, .admin-list > *, .order-card > * { min-width: 0; }
+.order-actions { flex-wrap: wrap; }
+
+/* Menú hamburguesa */
+.menu-btn { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--gold); font-weight: 600; font-size: 14px; flex-shrink: 0; }
+.menu-btn:hover { border-color: var(--gold); }
+.burger { display: grid; gap: 4px; width: 18px; }
+.burger i { display: block; height: 2px; border-radius: 2px; background: currentColor; }
+.menu-btn .badge { top: -6px; right: -6px; }
+.drawer { margin: 0 auto 0 0; padding: 0; width: min(360px, 88vw); height: 100dvh; max-height: 100dvh; border: 0; border-right: 1px solid var(--gold);
+  border-radius: 0 22px 22px 0; color: var(--text); background: radial-gradient(circle at 0% 0%, rgba(214,178,94,.16), transparent 55%), #121114; overflow-y: auto; overscroll-behavior: contain; }
+.drawer::backdrop { background: rgba(0,0,0,.65); backdrop-filter: blur(3px); }
+.drawer[open] { animation: drawerIn .3s cubic-bezier(.2,.8,.2,1); }
+@keyframes drawerIn { from { transform: translateX(-100%); } }
+.drawer-in { display: grid; gap: 18px; padding: 18px 18px calc(28px + env(safe-area-inset-bottom)); }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; }
+.drawer-head .auth-x { position: static; }
+.drawer-account { padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; line-height: 1.5; }
+.drawer-account b { color: var(--gold); }
+.drawer-nav { display: grid; }
+.drawer-nav button { display: flex; justify-content: space-between; align-items: center; padding: 13px 4px; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 16px; font-weight: 500; text-align: left; }
+.drawer-nav button::after { content: '›'; font-size: 20px; color: var(--gold); }
+.drawer-nav button.active { color: var(--gold); }
+.drawer .my-orders h2 { margin-top: 0; }
+.drawer .my-order { padding: 14px; }
+.drawer #myOrdersList { grid-template-columns: 1fr !important; }
+.drawer-wa { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 600; }
+.drawer-wa svg { width: 22px; fill: none; stroke: var(--wa); stroke-width: 1.6; }
+.drawer .link-btn { justify-self: start; }
+.admin-mode .menu-btn { display: none !important; }
+
+/* Panel del admin en celular */
+@media (max-width: 599px) {
+  .topbar .top-stamps { display: none; }         /* en celular la cuenta y los sellos viven en el Menú */
+  .topbar .top-cart { margin-left: auto; }
+  .admin-sections button { padding: 9px 4px; }
+  .admin-bar { flex-direction: column; align-items: stretch; }
+  #admin .admin-tabs { grid-template-columns: 1fr 1fr; width: 100%; max-width: none; border-radius: 18px; overflow: visible; }   /* #admin: gana a la regla general de abajo */
+  #admin .admin-tabs button { border-radius: 14px; }
+  #adminRefresh { align-self: flex-end; }
+  .order-card footer { flex-direction: column; align-items: stretch; gap: 12px; }
+  .order-actions .btn { flex: 1 1 auto; }
+}
+
 /* Pedido */
 #checkout { display: grid; gap: 12px; }
 .total-row { display: flex; justify-content: space-between; align-items: baseline; padding-top: 6px; }

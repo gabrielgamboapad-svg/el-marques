@@ -26,7 +26,7 @@ function show(id) {
   else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
   if (id === 'admin') refreshAdmin();
   document.querySelectorAll('.view').forEach(v => (v.hidden = v.id !== id));
-  document.querySelectorAll('.tabs button, .topnav button, .drawer-nav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
+  document.querySelectorAll('.topnav button, .drawer-nav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
   scrollTo(0, 0);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
@@ -165,8 +165,7 @@ async function sendOrder() {
   if (user) {
     await loadAccount();
     toast(redeem ? '¡Pedido enviado! Disfruta tu regalo 🎁' : '¡Pedido enviado! Tu sello se suma al confirmarlo ⭐', 3500);
-    location.hash = 'inicio';
-    openMenu();                                      // en el Menú ve el seguimiento de su pedido
+    location.hash = 'pedidos';                       // ahi ve el seguimiento de su pedido
   } else {
     render();
     toast('¡Pedido enviado! Te confirmamos por WhatsApp. Crea tu cuenta para seguir tus pedidos y ganar sellos.', 5000);
@@ -303,7 +302,7 @@ async function loadAccount() {
   if (user) {
     const [p, o] = await Promise.all([
       sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle(),
-      sb.from('orders').select('id, user_id, items, total, status, status_at, redeem, created_at'),
+      sb.from('orders').select('id, user_id, items, total, coupon, status, status_at, redeem, created_at'),
     ]);
     profile = p.data; orderList = (o.data || []).filter(x => x.user_id === user.id);
     isAdmin = !!(await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle()).data;
@@ -640,12 +639,18 @@ function renderMyOrders() {
     ? `Hola, <b>${escapeHtml((profile?.name || user.email || '').split(' ')[0])}</b> 👋<br><span class="muted">Tarjeta Marqués: ⭐ ${Math.min(stamps, STAMPS_FOR_REWARD)} de ${STAMPS_FOR_REWARD} sellos${pending ? ` · ⏳ ${pending} por confirmar` : ''}</span>`
     : `<b>Entra o crea tu cuenta</b> para juntar sellos y ver aquí el seguimiento de tus pedidos.
        <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span>`;
-  if (!user) return ($('#myOrdersList').innerHTML = '<p class="muted small">Con tu cuenta verás aquí cuándo confirmamos y entregamos tu pedido.</p>');
-  if (!orderList.length) return ($('#myOrdersList').innerHTML = '<p class="muted small">Aún no tienes pedidos. ¡Arma el primero en Cortes!</p>');
+  document.querySelectorAll('[data-orders-badge]').forEach(e => { e.hidden = !user || !active; e.textContent = active; });
+  const list = $('#myOrdersList');
+  if (!user) return (list.innerHTML = `<div class="empty-box"><p>Con tu cuenta verás aquí <b>cuándo confirmamos y entregamos</b> cada pedido, y juntarás sellos para tu regalo.</p>
+    <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span></div>`);
+  if (!orderList.length) return (list.innerHTML = '<div class="empty-box"><p>Aún no tienes pedidos.</p><button class="btn gold" data-go="cortes">Ver cortes</button></div>');
   const steps = ['pendiente', 'confirmado', 'entregado'];
-  $('#myOrdersList').innerHTML = [...orderList].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 5).map(o => {
+  const open = list.querySelector('details[open]')?.dataset.id;          // mantener abierto el que estaba viendo
+  list.innerHTML = [...orderList].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 20).map(o => {
     const at = steps.indexOf(o.status);
-    const items = (Array.isArray(o.items) ? o.items : []).map(it => `${escapeHtml(it.name)} ${qtyLabel(Number(it.qty), it.unit === 'pz' ? 'pz' : 'kg')}`).join(' · ');
+    const items = Array.isArray(o.items) ? o.items : [];
+    const unit = it => (it.unit === 'pz' ? 'pz' : 'kg');
+    const summary = items.map(it => `${escapeHtml(it.name)} ${qtyLabel(Number(it.qty), unit(it))}`).join(' · ');
     const track = o.status === 'cancelado'
       ? `<p class="steps-cancel">Pedido cancelado · ${fmtWhen(o.status_at)}</p>`
       : `<ol class="steps">${steps.map((s, i) => `<li class="${i <= at ? 'done' : ''}${i === at ? ' now' : ''}"><span aria-hidden="true"></span>${STATUS_LABEL[s]}</li>`).join('')}</ol>`;
@@ -654,11 +659,35 @@ function renderMyOrders() {
       confirmado: `Estamos preparando tus cortes. <span class="muted">Confirmado el ${fmtWhen(o.status_at)}</span>`,
       entregado: `¡Buen provecho! 🥩 <span class="muted">Entregado el ${fmtWhen(o.status_at)}</span>`,
     }[o.status];
-    return `<article class="my-order status-${o.status}">
-      <header><b>Pedido #${o.id}</b><span>${money(Number(o.total))}</span></header>
-      <p class="muted small">${fmtWhen(o.created_at)} · ${items}</p>
-      ${track}${note ? `<p class="my-order-note">${note}</p>` : ''}
-    </article>`;
+    // Detalle: cortes con cantidad y precio, cupon, regalo, fechas y ayuda por WhatsApp
+    const rows = items.map(it => {
+      const q = Number(it.qty), t = Number(it.total) || 0;
+      return `<tr><td>${escapeHtml(it.name)}<span class="muted small"> · ${money(Math.round((t / q) * 100) / 100 || 0)}/${unit(it)}</span></td><td class="num">${escapeHtml(qtyLabel(q, unit(it)))}</td><td class="num">${money(t)}</td></tr>`;
+    }).join('');
+    const timeline = [
+      `<li><b>Recibido</b><span>${fmtWhen(o.created_at)}</span></li>`,
+      o.status !== 'pendiente' && `<li><b>${STATUS_LABEL[o.status]}</b><span>${fmtWhen(o.status_at)}</span></li>`,
+    ].filter(Boolean).join('');
+    const help = whatsappURL(`Hola, tengo una duda sobre mi pedido #${o.id} de El Marqués.`);
+    return `<details class="my-order status-${o.status}" data-id="${o.id}" ${String(o.id) === open ? 'open' : ''}>
+      <summary>
+        <header><b>Pedido #${o.id}</b><span>${money(Number(o.total))}</span></header>
+        <p class="muted small">${fmtWhen(o.created_at)} · ${summary}</p>
+        ${track}${note ? `<p class="my-order-note">${note}</p>` : ''}
+        <span class="more-toggle" aria-hidden="true"></span>
+      </summary>
+      <div class="my-order-more">
+        <table class="order-detail"><thead><tr><th>Corte</th><th class="num">Cantidad</th><th class="num">Importe</th></tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot><tr><td colspan="2">Total estimado</td><td class="num">${money(Number(o.total))}</td></tr></tfoot></table>
+        <p class="muted small">El peso final puede variar un poco al cortar; te confirmamos el total por WhatsApp.</p>
+        ${o.coupon ? `<p class="detail-tag">🎟️ Cupón <b>${escapeHtml(o.coupon)}</b>: ${COUPON_PCT}% de descuento al confirmar.</p>` : ''}
+        ${o.redeem ? `<p class="detail-tag">🎁 Canjeaste tu regalo: <b>${escapeHtml(REWARD)}</b></p>` : ''}
+        ${Number(o.total) >= MIN_ORDER_FOR_STAMP && o.status !== 'cancelado' ? `<p class="detail-tag">⭐ ${o.status === 'pendiente' ? 'Sumará 1 sello al confirmarse' : 'Sumó 1 sello a tu tarjeta'}</p>` : ''}
+        <ul class="timeline">${timeline}</ul>
+        <a class="btn ghost help-btn" href="${help}" target="_blank" rel="noopener">¿Dudas con este pedido? Escríbenos</a>
+      </div>
+    </details>`;
   }).join('');
 }
 // Avisa cuando un pedido cambio de estado desde la ultima vez que el cliente abrio la app.
@@ -670,7 +699,7 @@ function notifyStatusChanges() {
     seen[o.id] = o.status;
   }
   store.set('seenStatus', seen);
-  if (msgs.length) toast(msgs.join(' · ') + ' · Míralo en Menú', 6000);
+  if (msgs.length) toast(msgs.join(' · ') + ' · Míralo en Mis pedidos', 6000);
 }
 
 // ---------- Menú hamburguesa ----------

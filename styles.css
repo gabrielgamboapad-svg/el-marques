@@ -31,7 +31,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 img { display: block; max-width: 100%; }
 [hidden] { display: none !important; }
 
-body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 #app { max-width: 560px; margin: 0 auto; padding: 18px 18px 36px; }
 .view { display: grid; gap: 16px; animation: in .35s ease both; }
 @keyframes in { from { opacity: 0; transform: translateY(8px); } }
@@ -116,6 +115,35 @@ h2::after { background: linear-gradient(90deg, var(--gold), transparent); }
 .hurry.urgent b { color: #ffb27a; }
 .hurry-ico { font-size: 20px; line-height: 1; animation: hourglass 2.4s ease-in-out infinite; }
 @keyframes hourglass { 0%, 70%, 100% { transform: rotate(0); } 85% { transform: rotate(180deg); } }
+
+/* Mis pedidos: pantalla con detalle al tocar (details/summary nativo) */
+.my-orders-list { display: grid; gap: 14px; }
+@media (min-width: 900px) { .my-orders-list { grid-template-columns: repeat(2, 1fr); align-items: start; } }
+details.my-order { padding: 0; }
+details.my-order summary { list-style: none; cursor: pointer; display: grid; gap: 8px; padding: 16px; }
+details.my-order summary::-webkit-details-marker { display: none; }
+.more-toggle { justify-self: center; font-size: 13px; font-weight: 600; color: var(--gold); }
+.more-toggle::after { content: 'Ver detalles ▾'; }
+details[open] .more-toggle::after { content: 'Ocultar detalles ▴'; }
+details[open].my-order { border-color: var(--gold); }
+.my-order-more { display: grid; gap: 10px; padding: 0 16px 16px; border-top: 1px solid var(--line); padding-top: 14px; animation: in .25s ease both; }
+.order-detail { width: 100%; border-collapse: collapse; font-size: 14px; }
+.order-detail th { text-align: left; font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); padding: 0 0 6px; }
+.order-detail td { padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.05); vertical-align: top; }
+.order-detail .num { text-align: right; white-space: nowrap; padding-left: 10px; }
+.order-detail tfoot td { border: 0; padding-top: 10px; font: 700 18px var(--serif); color: var(--gold); }
+.detail-tag { font-size: 14px; padding: 8px 12px; border-radius: 10px; background: rgba(214,178,94,.08); border: 1px solid var(--line); }
+.detail-tag b { color: var(--gold); }
+.timeline { list-style: none; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.timeline li { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); }
+.timeline b { color: var(--text); font-weight: 600; }
+.help-btn { justify-self: center; text-decoration: none; font-size: 14px; padding: 10px 18px; }
+.empty-box { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 28px 18px; border-radius: var(--r); border: 1px dashed var(--line); }
+.empty-box b { color: var(--gold); }
+.drawer-badge { position: static; margin-left: auto; margin-right: 10px; }
+.topnav .badge { top: -4px; right: -6px; }
+.topnav button, .top-wa { white-space: nowrap; }
+@media (min-width: 900px) and (max-width: 1279px) { .top-wa span { display: none; } .topnav { margin-left: 8px; } }   /* pantallas medianas: solo el icono de WhatsApp */
 
 /* Mis pedidos: seguimiento */
 .my-orders { display: grid; gap: 12px; margin-top: 8px; }
@@ -317,20 +345,10 @@ h2.display::before, h2.display::after { content: none; }
 .wa-line { display: flex; justify-content: center; align-items: center; gap: 10px; color: #fff; text-decoration: none; font: 600 30px var(--serif); letter-spacing: .04em; padding: 4px 0 8px; }
 .wa-line svg { width: 30px; fill: none; stroke: #fff; stroke-width: 1.5; }
 
-/* Barra inferior */
-.tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: flex; justify-content: space-around; max-width: 480px; margin: 0 auto;
-  padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-  background: rgba(11,11,13,.92); border-top: 1px solid var(--line); backdrop-filter: blur(12px);
-}
-.tabs button { position: relative; display: grid; justify-items: center; gap: 2px; padding: 4px 10px; font-size: 11px; color: var(--muted); }
-.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
-.tabs button.active { color: var(--gold); }
 .badge { position: absolute; top: 0; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ember); color: #fff; font-size: 11px; line-height: 18px; }
 
 .toast {
-  position: fixed; left: 50%; bottom: 150px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
   padding: 10px 18px; border-radius: 18px; background: #1d1b18; border: 1px solid var(--gold); color: var(--text); font-size: 14px;
   transition: .25s; width: max-content; max-width: calc(100vw - 32px); text-align: center; line-height: 1.35;
 }
@@ -436,12 +454,10 @@ h2.display::before, h2.display::after { content: none; }
 
 /* ================= Panel de administrador ================= */
 /* Cuenta admin: la app se vuelve solo el Panel de pedidos */
-.admin-mode .topnav, .admin-mode .top-wa, .admin-mode .top-stamps, .admin-mode .top-cart, .admin-mode .tabs { display: none !important; }
-body.admin-mode { padding-bottom: 0; }
+.admin-mode .topnav, .admin-mode .top-wa, .admin-mode .top-stamps, .admin-mode .top-cart { display: none !important; }
 .top-logout { margin-left: auto; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-weight: 600; font-size: 14px; }
 .top-logout:hover { background: var(--gold-grad); color: #1a1407; }
-.topnav button[data-go="admin"], .tabs button[data-go="admin"] { position: relative; }
-.topnav .badge { top: -4px; right: -6px; }
+.topnav button[data-go="admin"], .topnav button[data-go="pedidos"] { position: relative; }
 .admin-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 .admin-tabs { grid-template-columns: repeat(4, auto); flex: 1; max-width: 640px; overflow-x: auto; }
 .admin-tabs button { white-space: nowrap; padding-inline: 12px; }
@@ -538,7 +554,7 @@ select option { background: #141316; }
 .home-cards { display: grid; gap: 16px; }
 
 .cart-peek {
-  position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 5;
+  position: sticky; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 8px 8px 18px; border-radius: 999px; border: 1px solid var(--gold);
   background: rgba(14,13,15,.95); backdrop-filter: blur(10px); box-shadow: 0 12px 30px -10px #000;
@@ -556,7 +572,6 @@ select option { background: #141316; }
 /* ---------- Tablet ---------- */
 @media (min-width: 600px) {
   #app { max-width: 820px; padding: 24px 28px 40px; }
-  .tabs { max-width: 820px; }
   .lead { display: block; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
   .perks b { font-size: 14px; } .perks span { font-size: 12px; }
@@ -564,9 +579,7 @@ select option { background: #141316; }
 
 /* ---------- Computadora: pantalla completa ---------- */
 @media (min-width: 900px) {
-  body { padding-bottom: 0; }
   body::before { background: radial-gradient(ellipse at 85% -10%, rgba(214,178,94,.16), transparent 50%), radial-gradient(ellipse at 0% 100%, rgba(255,110,20,.10), transparent 45%), #0b0b0d; }
-  .tabs { display: none; }
   .topbar-in { padding: 14px 40px; }
   .brand img { width: 46px; height: 46px; }
   .brand b { font-size: 21px; }

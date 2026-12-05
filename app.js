@@ -28,16 +28,29 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 // ---------- Catalogo ----------
+// Aviso de existencia en la tarjeta: agotado, lo maximo ya esta en el carrito, o quedan pocos.
+const LOW_STOCK = { kg: 2, pz: 3 };
+function stockNote(p) {
+  const max = maxQty(p);
+  if (max <= 0) return '<div class="stock-note out">Sin existencia · pronto tendremos más</div>';
+  if (cart[p.id] >= max) return `<div class="stock-note">Es todo lo que hay por ahora (${qtyLabel(max, p.unit)})</div>`;
+  if (max <= LOW_STOCK[p.unit]) return `<div class="stock-note">¡Quedan ${qtyLabel(max, p.unit)}!</div>`;
+  return '';
+}
+const noMoreMsg = p => maxQty(p) <= 0
+  ? `${p.name} está agotado por ahora. ¡Pronto tendremos más!`
+  : `Solo hay ${qtyLabel(maxQty(p), p.unit)} de ${p.name} en existencia. ¡Pronto tendremos más!`;
+
 function renderCatalog() {
   const list = PRODUCTS.filter(p => p.active !== false);
   const cats = [...new Set(list.map(p => p.cat))];
   $('#catalog').innerHTML = cats.map(cat => `<h2>${escapeHtml(cat)}</h2><div class="grid">` + list.filter(p => p.cat === cat).map(p => `
-    <div class="product has-thumb">
-      <div class="thumb">${PHOTOS.includes(p.id) ? `<img src="assets/cortes/${p.id}.jpg" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}</div>
-      <div><div class="name">${escapeHtml(p.name)}</div><div class="price">${money(p.price)} / ${p.unit}</div></div>
+    <div class="product has-thumb ${maxQty(p) <= 0 ? 'out' : ''}">
+      <div class="thumb">${PHOTOS.includes(p.id) ? `<img src="assets/cortes/${p.id}.jpg" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}${maxQty(p) <= 0 ? '<span class="soldout">Agotado</span>' : ''}</div>
+      <div><div class="name">${escapeHtml(p.name)}</div><div class="price">${money(p.price)} / ${p.unit}</div>${stockNote(p)}</div>
       ${cart[p.id]
-        ? `<div class="stepper"><button data-q="${p.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(cart[p.id], p.unit)}</output><button data-q="${p.id}" data-d="1" aria-label="Más">+</button></div>`
-        : `<button class="add" data-q="${p.id}" data-d="1">Agregar</button>`}
+        ? `<div class="stepper"><button data-q="${p.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(cart[p.id], p.unit)}</output><button data-q="${p.id}" data-d="1" aria-label="Más" ${cart[p.id] >= maxQty(p) ? 'class="at-max"' : ''}>+</button></div>`
+        : maxQty(p) <= 0 ? '<button class="add" disabled>Agotado</button>' : `<button class="add" data-q="${p.id}" data-d="1">Agregar</button>`}
     </div>`).join('') + '</div>').join('');
 }
 document.addEventListener('click', e => {
@@ -45,7 +58,9 @@ document.addEventListener('click', e => {
   if (!b) return;
   if (!user && +b.dataset.d > 0) return openAuth('signup', 'Crea tu cuenta para armar tu pedido y juntar sellos.');
   const wasNew = !cart[b.dataset.q];
-  cart = changeQty(cart, b.dataset.q, +b.dataset.d);
+  const next = changeQty(cart, b.dataset.q, +b.dataset.d);
+  if (next === cart) return toast(noMoreMsg(PRODUCTS.find(p => p.id === b.dataset.q)), 3500);
+  cart = next;
   store.set('cart', cart);
   if (wasNew) toast('Agregado a tu pedido');
   render();
@@ -55,7 +70,7 @@ function renderWeek() {
   $('#weekList').innerHTML = FEATURED.map(id => PRODUCTS.find(p => p.id === id)).filter(p => p && p.active !== false).map(p => `
     <li><button data-q="${p.id}" data-d="1" aria-label="Agregar 250 g de ${escapeHtml(p.name)}">
       <span class="n">${escapeHtml(p.name)}</span>
-      <span class="p ${cart[p.id] ? 'in' : ''}">${cart[p.id] ? '✓ ' + qtyLabel(cart[p.id], p.unit) + ' · +250 g' : money(p.price) + '/kg  ＋'}</span>
+      <span class="p ${maxQty(p) <= 0 ? 'out' : cart[p.id] ? 'in' : ''}">${maxQty(p) <= 0 ? 'Agotado · pronto habrá' : cart[p.id] ? '✓ ' + qtyLabel(cart[p.id], p.unit) + ' · +250 g' : money(p.price) + '/kg  ＋'}</span>
     </button></li>`).join('') + '<li class="more"><button data-go="cortes">y más…</button></li>';
 }
 
@@ -93,6 +108,8 @@ $('#sendOrder').addEventListener('click', async () => {
   const first = orderList.length === 0;
   const win = window.open('about:blank', '_blank');   // se abre ya (en el clic) para que el navegador no lo bloquee
   btn.disabled = true;
+  if (await loadCatalog()) { btn.disabled = false; win?.close(); render(); return; }   // la existencia cambio: que revise su pedido
+  if (!cartLines(cart).length) { btn.disabled = false; win?.close(); return; }
   const { data, error } = await sb.from('orders')
     .insert({ items: cartLines(cart).map(({ id, name, qty, unit, total }) => ({ id, name, qty, unit, total })), total: cartTotal(cart), coupon: coupon || null, redeem })
     .select('id').single();
@@ -188,8 +205,15 @@ const escapeHtml = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 
 // ---------- Catalogo desde Supabase (si falla, se queda la lista de logic.js) ----------
 async function loadCatalog() {
-  const { data, error } = await sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo').order('idproducto');
-  if (!error && data?.length) PRODUCTS.splice(0, PRODUCTS.length, ...data.map(productFromRow));
+  const { data, error } = await sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo, existencia').order('idproducto');
+  if (error || !data?.length) return false;
+  PRODUCTS.splice(0, PRODUCTS.length, ...data.map(productFromRow));
+  if (isAdmin) return false;
+  const { cart: fixed, changed } = clampCart(cart);
+  if (Object.keys(fixed).length === Object.keys(cart).length && !changed.length) return false;
+  cart = fixed; store.set('cart', cart);
+  toast(changed.length ? `Ajustamos tu pedido: ya no hay suficiente ${changed.join(', ')}. ¡Pronto tendremos más!` : 'Actualizamos tu pedido: un producto ya no está disponible.', 5000);
+  return true;
 }
 
 async function loadAccount() {
@@ -387,7 +411,7 @@ const fmtQty = (n, unit) => Number(n).toLocaleString('es-MX', unit === 'pz' ? { 
 async function loadInventory() {
   if (!isAdmin) return;
   const [p, st, m] = await Promise.all([
-    sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo').order('idproducto'),
+    sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo, existencia').order('idproducto'),
     sb.from('existencias').select('idproducto, existencia'),
     // ponytail: muestra los ultimos 200 movimientos; paginar cuando el historial crezca.
     sb.from('movimientos').select('idmovimiento, idproducto, tipodemovimiento, cantidad, nota, fecha').order('idmovimiento', { ascending: false }).limit(200),

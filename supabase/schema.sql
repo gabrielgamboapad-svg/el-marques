@@ -190,3 +190,18 @@ end $$;
 revoke execute on function private.inventario_por_pedido() from public, anon, authenticated;
 create trigger inventario_por_pedido after update of status on public.orders
   for each row execute function private.inventario_por_pedido();
+
+-- ============ Existencia visible en la tienda (migracion existencia_publica) ============
+-- La tienda lee productos.existencia (publica) sin ver los movimientos (solo admin). La mantiene un trigger.
+alter table public.productos add column existencia numeric(12,3) not null default 0 check (existencia >= 0);
+create or replace function private.actualizar_existencia()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update public.productos
+     set existencia = existencia + case new.tipodemovimiento when 'Entrada' then new.cantidad else -new.cantidad end
+   where idproducto = new.idproducto;
+  return new;
+end $$;
+revoke execute on function private.actualizar_existencia() from public, anon, authenticated;
+create trigger actualizar_existencia after insert on public.movimientos
+  for each row execute function private.actualizar_existencia();

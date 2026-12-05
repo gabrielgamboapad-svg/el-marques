@@ -36,15 +36,37 @@ const qtyLabel = (qty, unit) =>
   unit === 'pz' ? `${qty} pz` : qty < 1 ? `${qty * 1000} g` : `${qty} kg`;
 
 // cart: { [id]: qty }
+// Baja el carrito a lo que hay en existencia. Devuelve el carrito nuevo y los nombres que se ajustaron.
+function clampCart(cart) {
+  const out = {}, changed = [];
+  for (const [id, qty] of Object.entries(cart)) {
+    const p = PRODUCTS.find(x => x.id === id);
+    if (!p || p.active === false) continue;          // producto suspendido: sale del carrito
+    const max = maxQty(p);
+    if (qty > max) { changed.push(p.name); if (max > 0) out[id] = max; } else out[id] = qty;
+  }
+  return { cart: out, changed };
+}
+
 function cartLines(cart) {
   return PRODUCTS.filter(p => cart[p.id] > 0).map(p => ({ ...p, qty: cart[p.id], total: Math.round(p.price * cart[p.id] * 100) / 100 }));
 }
 
 const cartTotal = cart => cartLines(cart).reduce((s, l) => s + l.total, 0);
 
+// Lo maximo que se puede pedir de un producto: su existencia redondeada hacia abajo al paso (250 g o 1 pz).
+// Sin dato de existencia (lista local de respaldo) no hay limite.
+function maxQty(p) {
+  if (p.stock === undefined) return Infinity;
+  const s = step(p.unit);
+  return Math.max(0, Math.round(Math.floor((p.stock + 1e-9) / s) * s * 100) / 100);
+}
+
+// Si al sumar se pasa de la existencia, regresa el MISMO carrito (asi la app sabe que debe avisar).
 function changeQty(cart, id, dir) {
   const p = PRODUCTS.find(x => x.id === id);
   const next = Math.max(0, Math.round(((cart[id] || 0) + dir * step(p.unit)) * 100) / 100);
+  if (dir > 0 && next > maxQty(p)) return cart;
   const out = { ...cart };
   if (next) out[id] = next; else delete out[id];
   return out;
@@ -91,7 +113,8 @@ function recomputeTotal(items) {
 }
 
 // Fila de la tabla productos (Supabase) -> producto de la app. "clave" es el id del carrito y de la foto.
-const productFromRow = r => ({ id: r.clave, dbId: r.idproducto, cat: r.categoria, name: r.nombre, price: Number(r.precio), unit: r.unidad, active: r.activo });
+const productFromRow = r => ({ id: r.clave, dbId: r.idproducto, cat: r.categoria, name: r.nombre, price: Number(r.precio), unit: r.unidad, active: r.activo,
+  stock: r.existencia == null ? undefined : Number(r.existencia) });
 
 // Clave para un producto nuevo a partir de su nombre ("Costilla Cargada" -> "costilla-cargada"), sin repetir las existentes.
 function slugify(name, taken = []) {
@@ -104,4 +127,4 @@ function slugify(name, taken = []) {
 
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, stampsFromOrders, recomputeTotal, productFromRow, slugify, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, orderMessage, whatsappURL, qtyLabel, money };

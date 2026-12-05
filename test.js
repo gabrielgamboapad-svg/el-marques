@@ -37,8 +37,24 @@ assert.strictEqual(L.slugify('Costilla Cargada'), 'costilla-cargada');
 assert.strictEqual(L.slugify('Picaña Añeja!!'), 'picana-aneja', 'sin acentos ni simbolos');
 assert.strictEqual(L.slugify('Rib Eye', ['rib-eye', 'rib-eye-2']), 'rib-eye-3', 'no repite claves');
 assert.ok(/^[a-z0-9-]{2,40}$/.test(L.slugify('x'.repeat(80))) && /^[a-z0-9-]{2,40}$/.test(L.slugify('ñ')), 'cumple la regla de la base de datos');
-assert.deepStrictEqual(L.productFromRow({ idproducto: 7, clave: 'ribeye', nombre: 'Rib Eye', categoria: 'Res', precio: '349.00', unidad: 'kg', activo: true }),
-  { id: 'ribeye', dbId: 7, cat: 'Res', name: 'Rib Eye', price: 349, unit: 'kg', active: true });
+assert.deepStrictEqual(L.productFromRow({ idproducto: 7, clave: 'ribeye', nombre: 'Rib Eye', categoria: 'Res', precio: '349.00', unidad: 'kg', activo: true, existencia: '0.750' }),
+  { id: 'ribeye', dbId: 7, cat: 'Res', name: 'Rib Eye', price: 349, unit: 'kg', active: true, stock: 0.75 });
+
+// Tope por existencia: hay 0.6 kg de Rib Eye -> se pueden pedir 500 g (pasos de 250 g), no 750 g
+const saved = L.PRODUCTS.map(p => ({ ...p }));
+const rib = L.PRODUCTS.find(p => p.id === 'ribeye'), saz = L.PRODUCTS.find(p => p.id === 'sazonador');
+rib.stock = 0.6; saz.stock = 0;
+assert.strictEqual(L.maxQty(rib), 0.5);
+assert.strictEqual(L.maxQty(saz), 0, 'agotado');
+assert.strictEqual(L.maxQty({ unit: 'kg' }), Infinity, 'sin dato de existencia no limita');
+let c2 = L.changeQty(L.changeQty({}, 'ribeye', 1), 'ribeye', 1);
+assert.deepStrictEqual(c2, { ribeye: 0.5 });
+assert.strictEqual(L.changeQty(c2, 'ribeye', 1), c2, 'pasarse regresa el mismo carrito');
+assert.strictEqual(L.changeQty({}, 'sazonador', 1).sazonador, undefined, 'agotado no se agrega');
+assert.deepStrictEqual(L.changeQty(c2, 'ribeye', -1), { ribeye: 0.25 }, 'quitar siempre se puede');
+assert.deepStrictEqual(L.clampCart({ ribeye: 1, sazonador: 2, arrachera: 1, nope: 1 }), { cart: { ribeye: 0.5, arrachera: 1 }, changed: ['Rib Eye', 'Sazonador'] });
+L.PRODUCTS.splice(0, L.PRODUCTS.length, ...saved);
+
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
 
 console.log('ok');

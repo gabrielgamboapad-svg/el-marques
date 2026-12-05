@@ -98,6 +98,17 @@ h2::after { background: linear-gradient(90deg, var(--gold), transparent); }
 .thumb::before { content: ''; position: absolute; inset: 22%; background: url(assets/icon-192.png) center / contain no-repeat; border-radius: 50%; opacity: .35; filter: grayscale(.3); }
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
+/* Existencia en la tienda */
+.thumb .soldout { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg); padding: 4px 10px; border-radius: 6px; border: 1.5px solid #ffb27a; color: #ffb27a; background: rgba(10,10,12,.8); font: 700 11px var(--caps); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+.product.out .thumb img { filter: grayscale(.85) brightness(.55); }
+.product.out .name, .product.out .price { opacity: .6; }
+.add:disabled { border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+.stepper .at-max { opacity: .35; }
+.stock-note { margin-top: 4px; font-size: 12px; color: var(--gold); }
+.stock-note.out { color: #ffb27a; }
+#weekList .p.out { color: #ffb27a; }
+@media (min-width: 900px) { .grid .thumb .soldout { font-size: 15px; padding: 6px 16px; } }
+
 /* Pedido */
 #checkout { display: grid; gap: 12px; }
 .total-row { display: flex; justify-content: space-between; align-items: baseline; padding-top: 6px; }
@@ -223,8 +234,8 @@ h2.display::before, h2.display::after { content: none; }
 
 .toast {
   position: fixed; left: 50%; bottom: 150px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
-  padding: 10px 18px; border-radius: 999px; background: #1d1b18; border: 1px solid var(--gold); color: var(--text); font-size: 14px;
-  transition: .25s; white-space: nowrap;
+  padding: 10px 18px; border-radius: 18px; background: #1d1b18; border: 1px solid var(--gold); color: var(--text); font-size: 14px;
+  transition: .25s; width: max-content; max-width: calc(100vw - 32px); text-align: center; line-height: 1.35;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
@@ -402,6 +413,7 @@ select option { background: #141316; }
 .topbar-in { max-width: 1200px; margin: 0 auto; padding: 10px 18px; display: flex; align-items: center; gap: 24px; }
 .topnav, .top-wa { display: none; }
 .brand span { white-space: nowrap; }
+@media (max-width: 420px) { .top-total { display: none; } }   /* en celular angosto el carrito muestra solo icono + numero */
 @media (max-width: 599px) { .topbar-in { gap: 10px; } .brand b { font-size: 16px; } .brand img { width: 36px; height: 36px; } .top-stamps, .top-cart { padding: 7px 10px; } }
 .top-stamps { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--gold); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 .top-stamps svg { width: 18px; height: 18px; fill: var(--gold); }

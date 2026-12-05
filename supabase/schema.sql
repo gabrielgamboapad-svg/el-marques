@@ -218,3 +218,36 @@ create policy "invitado crea pedido" on public.orders for insert to anon
   with check (user_id is null and status = 'pendiente' and redeem = false
               and guest_name is not null and guest_phone is not null and codigo is not null);
 grant insert (items, total, coupon, guest_name, guest_phone, codigo) on public.orders to anon;
+
+-- ============ Estado entregado y seguimiento (migracion estado_entregado) ============
+alter table public.orders drop constraint orders_status_check;
+alter table public.orders add constraint orders_status_check check (status in ('pendiente', 'confirmado', 'entregado', 'cancelado'));
+alter table public.orders add column status_at timestamptz not null default now();
+create or replace function private.marcar_cambio_estado()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.status is distinct from old.status then new.status_at := now(); end if;
+  return new;
+end $$;
+revoke execute on function private.marcar_cambio_estado() from public, anon, authenticated;
+create trigger marcar_cambio_estado before update of status on public.orders
+  for each row execute function private.marcar_cambio_estado();
+-- inventario_por_pedido: "confirmado" y "entregado" tienen la carne apartada; moverse entre ellos no toca inventario.
+create or replace function private.inventario_por_pedido()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare it jsonb; pid bigint; qty numeric;
+        antes boolean := old.status in ('confirmado', 'entregado');
+        ahora boolean := new.status in ('confirmado', 'entregado');
+begin
+  if antes = ahora then return new; end if;
+  for it in select value from jsonb_array_elements(new.items) loop
+    select idproducto into pid from public.productos where clave = it ->> 'id';
+    qty := case when (it ->> 'qty') ~ '^[0-9]+(\.[0-9]+)?$' then (it ->> 'qty')::numeric end;
+    continue when pid is null or qty is null or qty <= 0;
+    insert into public.movimientos (idproducto, tipodemovimiento, cantidad, nota, usuario)
+    values (pid, case when ahora then 'Salida' else 'Entrada' end, round(qty, 3),
+            case when ahora then 'Pedido #' || new.id else 'Devolución pedido #' || new.id || ' (' || new.status || ')' end,
+            auth.uid());
+  end loop;
+  return new;
+end $$;

@@ -21,6 +21,7 @@ assert.deepStrictEqual(L.stampsFromOrders([o(2, M, 'confirmado'), o(1, M - 1, 'c
 assert.strictEqual(L.stampsFromOrders(Array.from({ length: 9 }, (_, i) => o(i + 1, M, 'confirmado'))).stamps, L.STAMPS_FOR_REWARD, 'no pasa del maximo');
 assert.strictEqual(L.stampsFromOrders([...Array.from({ length: 6 }, (_, i) => o(i + 1, M, 'confirmado')), o(7, M, 'confirmado', true)]).stamps, 1, 'canjear reinicia y el mismo pedido suma');
 assert.strictEqual(L.stampsFromOrders([o(1, M, 'confirmado'), o(2, 100, 'pendiente', true)]).stamps, 1, 'canje pendiente no reinicia');
+assert.strictEqual(L.stampsFromOrders([o(1, M, 'entregado'), o(2, M, 'confirmado')]).stamps, 2, 'entregado tambien cuenta sello');
 
 const msg = L.orderMessage({ arrachera: 1 }, { name: 'Ana', redeem: true });
 assert.ok(msg.includes('Arrachera — 1 kg = $279') && msg.includes('Nombre: Ana') && msg.includes(L.REWARD));

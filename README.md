@@ -8,7 +8,9 @@ Web app instalable (PWA): HTML/CSS/JS sin build + Supabase para cuentas y sellos
 - **Sellos:** 1 por pedido **confirmado** desde $500; con 6 se canjea el regalo.
 - **Juego:** "El Término Perfecto", un intento por día (día local). Si gana: cupón de 10 % con código y vence en 7 días (`COUPON_PCT`, `COUPON_DAYS` en `logic.js`); se agrega solo al siguiente pedido. Si pierde: le dice cuándo puede volver a jugar.
 
-## Panel de administrador (confirmar pedidos)
+## Panel de administrador (confirmar y entregar pedidos)
+Estados: **Pendiente → Confirmado → Entregado** (o Cancelado). Al confirmar se descuenta inventario; marcar entregado no lo vuelve a descontar. Los clientes con cuenta ven el seguimiento en **Pedido → Mis pedidos**; los invitados no.
+
 Las cuentas en la tabla `admins` solo ven el **Panel** (sin tienda, sellos ni juego) y un botón de cerrar sesión: pedidos pendientes, confirmados y cancelados, con
 el WhatsApp del cliente, sus sellos, cupón, primera compra y avisos si el total no coincide con el catálogo
 o si pide su regalo sin tener 6 sellos. **Confirmar** le da el sello al cliente.

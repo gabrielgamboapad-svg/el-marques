@@ -117,6 +117,26 @@ h2::after { background: linear-gradient(90deg, var(--gold), transparent); }
 .hurry-ico { font-size: 20px; line-height: 1; animation: hourglass 2.4s ease-in-out infinite; }
 @keyframes hourglass { 0%, 70%, 100% { transform: rotate(0); } 85% { transform: rotate(180deg); } }
 
+/* Mis pedidos: seguimiento */
+.my-orders { display: grid; gap: 12px; margin-top: 8px; }
+#myOrdersList { display: grid; gap: 12px; }
+.my-order { display: grid; gap: 8px; padding: 16px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); }
+.my-order header { display: flex; justify-content: space-between; align-items: baseline; }
+.my-order header b { font: 700 18px var(--caps); color: var(--gold); }
+.my-order header span { font: 700 20px var(--serif); }
+.my-order-note { font-size: 14px; color: #e6dccb; }
+.steps { list-style: none; padding: 6px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); counter-reset: none; }
+.steps li { position: relative; display: grid; justify-items: center; gap: 6px; font-size: 12px; color: var(--muted); text-align: center; }
+.steps li span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); background: #121114; z-index: 1; }
+.steps li + li::before { content: ''; position: absolute; top: 7px; right: 50%; width: 100%; height: 2px; background: var(--line); }
+.steps li.done { color: var(--text); }
+.steps li.done span { border-color: transparent; background: var(--gold-grad); }
+.steps li.done + li.done::before { background: var(--gold); }
+.steps li.now span { box-shadow: 0 0 0 4px rgba(214,178,94,.2); animation: ring 1.8s ease-out infinite; }
+.status-entregado .steps li.now span { animation: none; background: var(--wa); box-shadow: 0 0 0 4px rgba(37,211,102,.2); }
+.steps-cancel { font-size: 14px; color: #ffb27a; }
+@media (min-width: 900px) { #myOrdersList { grid-template-columns: repeat(2, 1fr); } }
+
 /* Pedido */
 #checkout { display: grid; gap: 12px; }
 .total-row { display: flex; justify-content: space-between; align-items: baseline; padding-top: 6px; }
@@ -378,7 +398,8 @@ body.admin-mode { padding-bottom: 0; }
 .topnav button[data-go="admin"], .tabs button[data-go="admin"] { position: relative; }
 .topnav .badge { top: -4px; right: -6px; }
 .admin-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.admin-tabs { grid-template-columns: repeat(3, auto); flex: 1; max-width: 520px; }
+.admin-tabs { grid-template-columns: repeat(4, auto); flex: 1; max-width: 640px; overflow-x: auto; }
+.admin-tabs button { white-space: nowrap; padding-inline: 12px; }
 .admin-tabs span { opacity: .8; }
 .admin-bar .btn { padding: 10px 18px; font-size: 14px; }
 .admin-list { display: grid; gap: 14px; }

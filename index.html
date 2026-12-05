@@ -144,6 +144,11 @@
       <p>Tu carrito está vacío.</p>
       <button class="btn gold" data-go="cortes">Ver cortes</button>
     </div>
+    <!-- Seguimiento (solo con cuenta) -->
+    <section class="my-orders" id="myOrders" hidden>
+      <h2>Mis pedidos</h2>
+      <div id="myOrdersList"></div>
+    </section>
   </section>
 
   <!-- LEALTAD -->
@@ -224,6 +229,7 @@
       <div class="auth-tabs admin-tabs" role="tablist">
         <button type="button" data-status="pendiente" class="active">Pendientes <span data-count="pendiente"></span></button>
         <button type="button" data-status="confirmado">Confirmados <span data-count="confirmado"></span></button>
+        <button type="button" data-status="entregado">Entregados <span data-count="entregado"></span></button>
         <button type="button" data-status="cancelado">Cancelados <span data-count="cancelado"></span></button>
       </div>
       <button type="button" class="btn ghost" id="adminRefresh">Actualizar</button>

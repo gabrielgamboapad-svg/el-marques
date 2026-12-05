@@ -80,7 +80,7 @@ function stampsFromOrders(orders) {
   for (const o of [...orders].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))) {
     const counts = Number(o.total) >= MIN_ORDER_FOR_STAMP;
     if (o.status === 'pendiente') { if (counts) pending++; continue; }
-    if (o.status !== 'confirmado') continue;
+    if (o.status !== 'confirmado' && o.status !== 'entregado') continue;   // entregado = confirmado y ya en manos del cliente
     if (o.redeem) stamps = 0;
     if (counts && stamps < STAMPS_FOR_REWARD) stamps++;
   }

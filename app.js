@@ -98,7 +98,7 @@ function renderCart() {
   $('#redeemRow').hidden = !user || stamps < STAMPS_FOR_REWARD;
   $('#phoneRow').hidden = !!user;
   $('#guestNote').hidden = !!user || !lines.length;
-  $('#guestNote').innerHTML = `<b>⚠ Estás pidiendo sin cuenta:</b> ${total >= MIN_ORDER_FOR_STAMP ? 'este pedido <b>no sumará su sello</b>' : 'tus pedidos <b>no suman sellos</b>'} para tu regalo de ${escapeHtml(REWARD)}.
+  $('#guestNote').innerHTML = `<b>⚠ Estás pidiendo sin cuenta:</b> ${total >= MIN_ORDER_FOR_STAMP ? 'este pedido <b>no sumará su sello</b>' : 'tus pedidos <b>no suman sellos</b>'} para tu regalo de ${escapeHtml(REWARD)} y <b>no podrás ver el seguimiento</b> de tu pedido (cuando lo confirmemos y cuando se entregue).
     <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta gratis</button><button type="button" data-auth="login">Ya tengo cuenta</button></span>`;
   const n = lines.length;
   document.querySelectorAll('[data-badge]').forEach(b => { b.hidden = !n; b.textContent = n; });
@@ -124,8 +124,8 @@ $('#sendOrder').addEventListener('click', () => {
   if (user) return sendOrder();
   const total = cartTotal(cart);
   $('#guestLead').innerHTML = total >= MIN_ORDER_FOR_STAMP
-    ? `Si envías sin registrarte <b>perderás el sello de este pedido</b>. Con ${STAMPS_FOR_REWARD} sellos te llevas ${escapeHtml(REWARD)}. Crear tu cuenta toma menos de un minuto.`
-    : `Sin cuenta <b>no juntas sellos</b> para tu regalo de ${escapeHtml(REWARD)}. Crear tu cuenta toma menos de un minuto.`;
+    ? `Si envías sin registrarte <b>perderás el sello de este pedido</b> (con ${STAMPS_FOR_REWARD} sellos te llevas ${escapeHtml(REWARD)}) y <b>no recibirás el seguimiento</b> de cuándo se confirma y se entrega. Crear tu cuenta toma menos de un minuto.`
+    : `Sin cuenta <b>no juntas sellos</b> para tu regalo de ${escapeHtml(REWARD)} y <b>no recibirás el seguimiento</b> de cuándo se confirma y se entrega tu pedido. Crear tu cuenta toma menos de un minuto.`;
   guestDlg.showModal();
 });
 $('#guestSend').addEventListener('click', () => { guestDlg.close(); sendOrder(); });   // sigue siendo el clic del cliente: WhatsApp no se bloquea
@@ -165,10 +165,10 @@ async function sendOrder() {
   if (user) {
     await loadAccount();
     toast(redeem ? '¡Pedido enviado! Disfruta tu regalo 🎁' : '¡Pedido enviado! Tu sello se suma al confirmarlo ⭐', 3500);
-    location.hash = 'lealtad';
+    location.hash = 'pedido';                        // ahi ve el seguimiento de su pedido
   } else {
     render();
-    toast('¡Pedido enviado! Crea tu cuenta para ganar sellos en tu próximo pedido.', 4500);
+    toast('¡Pedido enviado! Te confirmamos por WhatsApp. Crea tu cuenta para seguir tus pedidos y ganar sellos.', 5000);
     location.hash = 'inicio';
   }
 }
@@ -186,7 +186,7 @@ function renderLoyalty() {
     + (pending ? `<span class="pending-note">⏳ ${pending} ${pending === 1 ? 'sello' : 'sellos'} por confirmar</span>` : '');
   $('#accountRow').innerHTML = user
     ? `Tarjeta de <b>${escapeHtml(profile?.name || user.email)}</b> <button type="button" id="logoutBtn">Cerrar sesión</button>`
-    : `<button type="button" data-auth="signup">Crea tu cuenta</button> o <button type="button" data-auth="login">inicia sesión</button> para guardar tus sellos.`;
+    : `<button type="button" data-auth="signup">Crea tu cuenta</button> o <button type="button" data-auth="login">inicia sesión</button> para guardar tus sellos y seguir tus pedidos.`;
 }
 
 // ---------- Juego: El Termino Perfecto ----------
@@ -302,7 +302,7 @@ async function loadAccount() {
   if (user) {
     const [p, o] = await Promise.all([
       sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle(),
-      sb.from('orders').select('user_id, total, status, redeem, created_at'),
+      sb.from('orders').select('id, user_id, items, total, status, status_at, redeem, created_at'),
     ]);
     profile = p.data; orderList = (o.data || []).filter(x => x.user_id === user.id);
     isAdmin = !!(await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle()).data;
@@ -310,6 +310,7 @@ async function loadAccount() {
   } else { profile = null; orderList = []; isAdmin = false; }
   await loadCatalog();
   ({ stamps, pending } = stampsFromOrders(orderList));
+  if (user && !isAdmin) notifyStatusChanges();
   document.querySelectorAll('[data-admin]').forEach(e => (e.hidden = !isAdmin));
   document.body.classList.toggle('admin-mode', isAdmin);
   render();
@@ -399,7 +400,7 @@ async function loadAdmin() {
   if (!isAdmin) return;
   $('#adminList').innerHTML = '<p class="muted">Cargando pedidos…</p>';
   const [o, p, st] = await Promise.all([
-    sb.from('orders').select('id, user_id, items, total, coupon, redeem, status, created_at, codigo, guest_name, guest_phone').order('created_at', { ascending: false }).limit(500),
+    sb.from('orders').select('id, user_id, items, total, coupon, redeem, status, status_at, created_at, codigo, guest_name, guest_phone').order('created_at', { ascending: false }).limit(500),
     sb.from('profiles').select('id, name, phone'),
     sb.from('existencias').select('clave, existencia'),
   ]);
@@ -411,14 +412,14 @@ function renderAdmin() {
   const { orders, profiles } = adminData;
   const byUser = {};
   orders.forEach(x => x.user_id && (byUser[x.user_id] ||= []).push(x));
-  const counts = { pendiente: 0, confirmado: 0, cancelado: 0 };
+  const counts = { pendiente: 0, confirmado: 0, entregado: 0, cancelado: 0 };
   orders.forEach(x => counts[x.status]++);
   document.querySelectorAll('[data-count]').forEach(e => (e.textContent = counts[e.dataset.count] ? `(${counts[e.dataset.count]})` : ''));
   document.querySelectorAll('[data-admin-badge]').forEach(b => { b.hidden = !counts.pendiente; b.textContent = counts.pendiente; });
   document.querySelectorAll('[data-status]').forEach(b => b.classList.toggle('active', b.dataset.status === adminStatus));
 
   const list = orders.filter(x => x.status === adminStatus);
-  if (!list.length) return ($('#adminList').innerHTML = `<p class="empty muted">No hay pedidos ${adminStatus === 'pendiente' ? 'pendientes' : adminStatus + 's'}.</p>`);
+  if (!list.length) return ($('#adminList').innerHTML = `<p class="empty muted">No hay pedidos ${adminStatus}s.</p>`);
   const fmtDate = d => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
   $('#adminList').innerHTML = list.map(x => {
     const guest = !x.user_id;
@@ -440,9 +441,14 @@ function renderAdmin() {
       !guest && Number(x.total) >= MIN_ORDER_FOR_STAMP && x.status === 'pendiente' && '<span class="tag">Gana sello al confirmar</span>',
       x.status === 'pendiente' && '<span class="tag">📦 Descuenta inventario al confirmar</span>',
     ].filter(Boolean).join('');
-    const actions = x.status === 'pendiente'
-      ? `<button class="btn gold" data-set="confirmado" data-id="${x.id}">Confirmar</button><button class="btn ghost" data-set="cancelado" data-id="${x.id}">Cancelar</button>`
-      : `<button class="btn ghost" data-set="pendiente" data-id="${x.id}">Regresar a pendiente</button>`;
+    const act = (to, label, cls = 'ghost') => `<button class="btn ${cls}" data-set="${to}" data-id="${x.id}">${label}</button>`;
+    const actions = {
+      pendiente: act('confirmado', 'Confirmar', 'gold') + act('cancelado', 'Cancelar'),
+      confirmado: act('entregado', '✓ Marcar entregado', 'gold') + act('pendiente', 'Regresar a pendiente') + act('cancelado', 'Cancelar'),
+      entregado: act('confirmado', 'Regresar a confirmado'),
+      cancelado: act('pendiente', 'Regresar a pendiente'),
+    }[x.status];
+    const when = x.status !== 'pendiente' && x.status_at ? `<p class="muted small">${{ confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado' }[x.status]} el ${fmtDate(x.status_at)}</p>` : '';
     return `<article class="order-card">
       <header><b class="order-id">#${x.id}${x.codigo ? ` · ${escapeHtml(x.codigo)}` : ''}</b><span class="muted small">${fmtDate(x.created_at)}</span></header>
       <p class="who"><b>${escapeHtml(who.name || 'Sin nombre')}</b>${phone ? ` · <a href="https://wa.me/52${phone}" target="_blank" rel="noopener">WhatsApp ${escapeHtml(phone)}</a>` : ''} · ${guest ? 'sin cuenta' : `⭐ ${card.stamps}/${STAMPS_FOR_REWARD}`}</p>
@@ -450,7 +456,7 @@ function renderAdmin() {
         const unit = it.unit === 'pz' ? 'pz' : 'kg', have = adminData.stock[it.id] ?? 0, short = x.status === 'pendiente' && have < Number(it.qty);
         return `<li><span>${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(Number(it.qty), unit))}${short ? ` <span class="tag warn">hay ${fmtQty(have, unit)} ${unit}</span>` : ''}</span><span>${money(Number(it.total) || 0)}</span></li>`;
       }).join('')}</ul>
-      ${tags ? `<div class="tags">${tags}</div>` : ''}
+      ${tags ? `<div class="tags">${tags}</div>` : ''}${when}
       <footer><strong>${money(Number(x.total))}</strong><div class="order-actions">${actions}</div></footer>
     </article>`;
   }).join('');
@@ -468,10 +474,12 @@ document.addEventListener('click', async e => {
     return m ? toast(`No alcanza el inventario de ${m[1]}: hay ${Number(m[2])}, el pedido pide ${Number(m[3])}. Registra una Entrada primero.`, 6000)
              : toast('No se pudo actualizar el pedido.');
   }
-  const wasConfirmed = adminData.orders.find(o => String(o.id) === b.dataset.id)?.status === 'confirmado';
-  toast(b.dataset.set === 'confirmado' ? `Pedido #${b.dataset.id} confirmado ⭐ · inventario descontado`
-    : wasConfirmed ? `Pedido #${b.dataset.id} ${b.dataset.set === 'cancelado' ? 'cancelado' : 'regresó a pendiente'} · inventario devuelto`
-    : `Pedido #${b.dataset.id} ${b.dataset.set === 'cancelado' ? 'cancelado' : 'regresó a pendiente'}`, 3500);
+  const from = adminData.orders.find(o => String(o.id) === b.dataset.id)?.status, to = b.dataset.set, n = `Pedido #${b.dataset.id}`;
+  const held = st => st === 'confirmado' || st === 'entregado';      // con carne apartada del inventario
+  toast(to === 'confirmado' && !held(from) ? `${n} confirmado ⭐ · inventario descontado`
+    : to === 'entregado' ? `${n} entregado ✓`
+    : to === 'confirmado' ? `${n} regresó a confirmado`
+    : `${n} ${to === 'cancelado' ? 'cancelado' : 'regresó a pendiente'}${held(from) ? ' · inventario devuelto' : ''}`, 3500);
   loadAdmin();
 });
 $('#adminRefresh').addEventListener('click', loadAdmin);
@@ -620,6 +628,44 @@ document.addEventListener('click', async e => {
   }
 });
 
-function render() { renderPromos(); renderCatalog(); renderCart(); renderLoyalty(); }
+// ---------- Mis pedidos: seguimiento (solo con cuenta) ----------
+const STATUS_LABEL = { pendiente: 'Recibido', confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado' };
+const fmtWhen = d => new Date(d).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+function renderMyOrders() {
+  const box = $('#myOrders');
+  box.hidden = !user || isAdmin || !orderList.length;
+  if (box.hidden) return;
+  const steps = ['pendiente', 'confirmado', 'entregado'];
+  $('#myOrdersList').innerHTML = [...orderList].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 5).map(o => {
+    const at = steps.indexOf(o.status);
+    const items = (Array.isArray(o.items) ? o.items : []).map(it => `${escapeHtml(it.name)} ${qtyLabel(Number(it.qty), it.unit === 'pz' ? 'pz' : 'kg')}`).join(' · ');
+    const track = o.status === 'cancelado'
+      ? `<p class="steps-cancel">Pedido cancelado · ${fmtWhen(o.status_at)}</p>`
+      : `<ol class="steps">${steps.map((s, i) => `<li class="${i <= at ? 'done' : ''}${i === at ? ' now' : ''}"><span aria-hidden="true"></span>${STATUS_LABEL[s]}</li>`).join('')}</ol>`;
+    const note = {
+      pendiente: 'Recibimos tu pedido. Te confirmamos por WhatsApp en breve.',
+      confirmado: `Estamos preparando tus cortes. <span class="muted">Confirmado el ${fmtWhen(o.status_at)}</span>`,
+      entregado: `¡Buen provecho! 🥩 <span class="muted">Entregado el ${fmtWhen(o.status_at)}</span>`,
+    }[o.status];
+    return `<article class="my-order status-${o.status}">
+      <header><b>Pedido #${o.id}</b><span>${money(Number(o.total))}</span></header>
+      <p class="muted small">${fmtWhen(o.created_at)} · ${items}</p>
+      ${track}${note ? `<p class="my-order-note">${note}</p>` : ''}
+    </article>`;
+  }).join('');
+}
+// Avisa cuando un pedido cambio de estado desde la ultima vez que el cliente abrio la app.
+function notifyStatusChanges() {
+  const seen = store.get('seenStatus', {}), msgs = [];
+  for (const o of orderList) {
+    if (seen[o.id] && seen[o.id] !== o.status && o.status !== 'pendiente')
+      msgs.push({ confirmado: `✅ Tu pedido #${o.id} fue confirmado`, entregado: `🎉 Tu pedido #${o.id} fue entregado. ¡Buen provecho!`, cancelado: `Tu pedido #${o.id} fue cancelado` }[o.status]);
+    seen[o.id] = o.status;
+  }
+  store.set('seenStatus', seen);
+  if (msgs.length) toast(msgs.join(' · '), 6000);
+}
+
+function render() { renderPromos(); renderMyOrders(); renderCatalog(); renderCart(); renderLoyalty(); }
 render(); resetGame();
 show(location.hash.slice(1) || 'inicio');

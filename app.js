@@ -79,9 +79,17 @@ function renderCart() {
   const lines = cartLines(cart);
   $('#cartEmpty').hidden = lines.length > 0;
   $('#checkout').hidden = lines.length === 0;
+  // Urgencia: las existencias no se apartan hasta que confirmamos el pedido.
+  const isLow = l => maxQty(l) <= LOW_STOCK[l.unit];
+  const low = lines.filter(isLow);
+  $('#hurryNote').hidden = !lines.length;
+  $('#hurryNote').innerHTML = low.length
+    ? `<span class="hurry-ico" aria-hidden="true">⏳</span><span><b>¡Haz tu pedido pronto!</b> Quedan pocas existencias de ${low.map(l => `${escapeHtml(l.name)} (${qtyLabel(maxQty(l), l.unit)})`).join(', ')} y se pueden agotar.</span>`
+    : '<span class="hurry-ico" aria-hidden="true">⏳</span><span><b>Envía tu pedido pronto:</b> otros clientes también están pidiendo y las existencias cambian durante el día.</span>';
+  $('#hurryNote').classList.toggle('urgent', low.length > 0);
   $('#cartList').innerHTML = lines.map(l => `
     <div class="product">
-      <div><div class="name">${escapeHtml(l.name)}</div><div class="line-total">${money(l.price)}/${l.unit} · ${money(l.total)}</div></div>
+      <div><div class="name">${escapeHtml(l.name)}</div><div class="line-total">${money(l.price)}/${l.unit} · ${money(l.total)}</div>${isLow(l) ? `<div class="stock-note">¡Quedan ${qtyLabel(maxQty(l), l.unit)}!</div>` : ''}</div>
       <div class="stepper"><button data-q="${l.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(l.qty, l.unit)}</output><button data-q="${l.id}" data-d="1" aria-label="Más">+</button></div>
     </div>`).join('');
   const total = cartTotal(cart);

@@ -2,10 +2,11 @@
 
 Web app instalable (PWA): HTML/CSS/JS sin build + Supabase para cuentas y sellos.
 
-- **Cuentas:** el cliente se registra (nombre, WhatsApp, correo, contraseña) antes de armar su pedido.
+- **Sin cuenta:** cualquiera arma su carrito y envía su pedido dando nombre, WhatsApp y entrega al enviar. Se le avisa que sin cuenta no suma sellos.
+- **Cuentas (opcional):** con cuenta (nombre, WhatsApp, correo, contraseña) junta sellos y ve su tarjeta.
 - **Pedidos:** se guardan en Supabase como `pendiente` y se envían por WhatsApp al 55 7458 0721 con su número (`#id`).
 - **Sellos:** 1 por pedido **confirmado** desde $500; con 6 se canjea el regalo.
-- **Juego:** "El Término Perfecto", un intento al día; si gana, cupón de 10 %.
+- **Juego:** "El Término Perfecto", un intento por día (día local). Si gana: cupón de 10 % con código y vence en 7 días (`COUPON_PCT`, `COUPON_DAYS` en `logic.js`); se agrega solo al siguiente pedido. Si pierde: le dice cuándo puede volver a jugar.
 
 ## Panel de administrador (confirmar pedidos)
 Las cuentas en la tabla `admins` solo ven el **Panel** (sin tienda, sellos ni juego) y un botón de cerrar sesión: pedidos pendientes, confirmados y cancelados, con

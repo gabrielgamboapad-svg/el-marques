@@ -61,6 +61,16 @@ assert.strictEqual(L.toKg(2.5, 'kg'), 2.5);
 assert.strictEqual(L.toKg(3, 'pz'), 3);
 assert.strictEqual(L.toKg(0.4, 'g'), 0, 'menos de 1 g no cuenta');
 assert.strictEqual(L.toKg('', 'kg'), 0);
+// Juego / cupon
+const t0 = new Date(2026, 11, 5, 20, 30);                       // 5 dic 2026, 8:30 pm local
+assert.strictEqual(L.localDay(t0), '2026-12-05', 'dia local, no UTC');
+const exp = L.couponExpiry(t0);
+assert.deepStrictEqual([exp.getDate(), exp.getMonth(), exp.getHours(), exp.getMinutes()], [12, 11, 23, 59], 'vence a los 7 dias al final del dia');
+assert.ok(L.isCouponValid({ code: 'MARQUES-AB12', expires: exp.toISOString() }, t0));
+assert.ok(!L.isCouponValid({ code: 'MARQUES-AB12', expires: exp.toISOString() }, new Date(2026, 11, 13, 0, 1)), 'vencido');
+assert.ok(!L.isCouponValid(null) && !L.isCouponValid(''), 'sin cupon');
+assert.strictEqual(L.msToMidnight(t0), 3.5 * 3600e3, 'faltan 3 h 30 min para volver a jugar');
+assert.ok(L.orderMessage({ arrachera: 1 }, { phone: '5512345678', code: 'W-AB12CD' }).includes('WhatsApp: 5512345678'));
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
 
 console.log('ok');

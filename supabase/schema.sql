@@ -205,3 +205,16 @@ end $$;
 revoke execute on function private.actualizar_existencia() from public, anon, authenticated;
 create trigger actualizar_existencia after insert on public.movimientos
   for each row execute function private.actualizar_existencia();
+
+-- ============ Pedidos sin cuenta (migracion pedidos_de_invitado) ============
+alter table public.orders alter column user_id drop not null;
+alter table public.orders add column guest_name text check (char_length(guest_name) between 2 and 80);
+alter table public.orders add column guest_phone text check (guest_phone ~ '^[0-9]{10}$');
+alter table public.orders add column codigo text unique check (codigo ~ '^[A-Z0-9-]{4,20}$');
+alter table public.orders add constraint orders_items_limit check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) between 1 and 40);
+alter table public.orders add constraint orders_guest_or_user check (user_id is not null or (guest_name is not null and guest_phone is not null and codigo is not null));
+-- ponytail: cualquiera puede crear pedidos 'pendiente' sin cuenta (sin limite de frecuencia); el admin cancela los falsos.
+create policy "invitado crea pedido" on public.orders for insert to anon
+  with check (user_id is null and status = 'pendiente' and redeem = false
+              and guest_name is not null and guest_phone is not null and codigo is not null);
+grant insert (items, total, coupon, guest_name, guest_phone, codigo) on public.orders to anon;

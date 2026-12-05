@@ -6,6 +6,8 @@ const WHATSAPP = '525574580721'; // 55 7458 0721 (MX)
 const STAMPS_FOR_REWARD = 6;
 const MIN_ORDER_FOR_STAMP = 500;           // MXN minimos para ganar un sello
 const REWARD = '1/2 kg de Arrachera GRATIS';
+const COUPON_PCT = 10;                     // % de descuento del cupon del juego
+const COUPON_DAYS = 7;                     // dias de vigencia del cupon
 // Cortes con foto en assets/cortes/<id>.jpg (800x600). Al agregar una foto, sumar su id aqui.
 const PHOTOS = ['ribeye', 'arrachera', 'chistorra', 'chorizo-ar', 'chorizo-es', 'aguja', 'newyork', 'tbone', 'sirloin', 'picana', 'cowboy', 'tomahawk', 'mollejas', 'sazonador', 'asado-tira'];
 const FEATURED = ['ribeye', 'newyork', 'tbone', 'tomahawk', 'picana', 'arrachera']; // "Esta semana" en inicio
@@ -86,13 +88,14 @@ function stampsFromOrders(orders) {
   return { stamps, pending };
 }
 
-function orderMessage(cart, { name = '', address = '', note = '', coupon = '', redeem = false, first = false, code = '' } = {}) {
+function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = '', redeem = false, first = false, code = '' } = {}) {
   const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} = ${money(l.total)}`);
   const extras = [
     first && '🎁 Es mi primera compra (sorpresa)',
     coupon && `Cupón: ${coupon}`,
     redeem && `🎁 Canjeo mi tarjeta de lealtad: ${REWARD}`,
     name && `Nombre: ${name}`,
+    phone && `WhatsApp: ${phone}`,
     address && `Entrega: ${address}`,
     note && `Nota: ${note}`,
   ].filter(Boolean);
@@ -133,6 +136,24 @@ function toKg(value, medida) {
   return Math.round((medida === 'g' ? n / 1000 : n) * 1000) / 1000;
 }
 
+// ---------- Juego y cupon ----------
+// Dia local (no UTC) para "un intento por dia": en Mexico el dia UTC cambia a las 6 pm.
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// El cupon vence al final del dia, COUPON_DAYS dias despues de ganarlo.
+function couponExpiry(now = new Date()) {
+  const d = new Date(now);
+  d.setDate(d.getDate() + COUPON_DAYS);
+  d.setHours(23, 59, 59, 999);
+  return d;
+}
+const isCouponValid = (c, now = new Date()) => !!(c && c.code && new Date(c.expires) >= now);
+// Milisegundos que faltan para la medianoche local (cuando se puede volver a jugar).
+function msToMidnight(now = new Date()) {
+  const m = new Date(now);
+  m.setHours(24, 0, 0, 0);
+  return m - now;
+}
+
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };

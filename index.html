@@ -41,7 +41,7 @@
       </div>
       <div class="cta-row">
         <p class="parrillada">Perfectos para tu <b>Parrillada</b></p>
-        <button class="btn gold" data-go="cortes">¡Haz tu pedido!</button>
+        <button class="btn gold" data-go="cortes">Ver cortes</button>
       </div>
       <div class="week">
         <p class="kicker">Esta semana</p>
@@ -133,12 +133,15 @@
     <div id="checkout">
       <div class="total-row"><span>Total estimado</span><strong id="cartTotal"></strong></div>
       <p class="muted small">El peso final puede variar ligeramente al cortar. Te confirmamos por WhatsApp.</p>
-      <label>Nombre<input id="fName" autocomplete="name"></label>
+      <div class="guest-note" id="guestNote" hidden></div>
+      <label>Nombre<input id="fName" autocomplete="name" maxlength="80"></label>
+      <label id="phoneRow">WhatsApp (10 dígitos)<input id="fPhone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national"></label>
       <label>Dirección o "recojo en tienda"<input id="fAddress" autocomplete="street-address"></label>
       <label>Nota (grosor, término, etc.)<input id="fNote"></label>
       <div class="coupon" id="firstRow" hidden>🎁 Es tu primera compra: ¡te llevas una <b>sorpresa</b>!</div>
       <label class="check" id="redeemRow" hidden><input type="checkbox" id="fRedeem"> Canjear mi regalo: <b id="rewardName"></b></label>
       <div class="coupon" id="couponRow" hidden></div>
+      <p class="auth-msg" id="checkoutMsg" role="alert"></p>
       <button class="btn whatsapp block" id="sendOrder">Enviar pedido por WhatsApp</button>
     </div>
     </div>
@@ -184,7 +187,8 @@
   <section class="view" id="juego" hidden>
     <header class="head">
       <h1>El Término <em>Perfecto</em></h1>
-      <p class="muted">Toca la parrilla cuando la aguja esté en la zona dorada (término medio). Un intento al día.</p>
+      <p class="muted">Toca <b>¡Asar!</b> y luego toca otra vez cuando la aguja esté en la zona dorada (término medio).</p>
+      <p class="game-rule"><span>🎯 1 intento por día</span><span>🎟️ Premio: 10% de descuento</span></p>
     </header>
     <section class="promo" aria-label="Promoción">
       <img class="promo-bg" src="assets/cortes/cowboy.jpg" alt="">
@@ -203,7 +207,7 @@
         <div class="track"><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
       </div>
       <button class="grill" id="grillBtn" aria-label="Detener"><span id="grillLabel">¡Asar!</span></button>
-      <p class="game-msg" id="gameMsg"></p>
+      <div class="game-msg" id="gameMsg" role="status" aria-live="polite"></div>
     </div>
   </section>
 
@@ -306,6 +310,17 @@
     <label>Contraseña<span class="pw"><input name="password" type="password" minlength="6" autocomplete="current-password" required><button type="button" class="pw-eye" id="pwEye" aria-label="Mostrar contraseña" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-off" d="M4 4l16 16" hidden/></svg></button></span></label>
     <p class="auth-msg" id="authMsg" role="alert"></p>
     <button class="btn gold block" id="authSubmit">Crear cuenta</button>
+  </form>
+</dialog>
+
+<dialog class="auth" id="guestDialog" aria-labelledby="guestTitle">
+  <form class="guest-box" method="dialog">
+    <div class="promo-badge badge-stamp guest-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></div>
+    <h2 class="auth-title" id="guestTitle">¿Enviar sin cuenta?</h2>
+    <p class="auth-lead" id="guestLead"></p>
+    <button type="button" class="btn gold block" id="guestSignup">Crear cuenta y ganar mi sello</button>
+    <button type="button" class="btn ghost block" id="guestSend">Enviar sin sellos</button>
+    <button type="button" class="link-btn" id="guestLogin">Ya tengo cuenta</button>
   </form>
 </dialog>
 

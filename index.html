@@ -229,10 +229,12 @@
       <button type="button" data-section="pedidos" class="active">Pedidos</button>
       <button type="button" data-section="productos">Productos</button>
       <button type="button" data-section="inventario">Inventario</button>
+      <button type="button" data-section="pruebas">Pruebas</button>
     </div>
 
     <div data-panel="pedidos">
     <p class="muted small">Confirma cada pedido cuando cierres la venta por WhatsApp. Al confirmarlo, el cliente gana su sello.</p>
+    <div class="stock-alert" id="ordersStockNote" hidden></div>
     <div class="admin-bar">
       <div class="auth-tabs admin-tabs" role="tablist">
         <button type="button" data-status="pendiente" class="active">Pendientes <span data-count="pendiente"></span></button>
@@ -240,11 +242,27 @@
         <button type="button" data-status="confirmado">Confirmados <span data-count="confirmado"></span></button>
         <button type="button" data-status="entregado">Entregados <span data-count="entregado"></span></button>
         <button type="button" data-status="cancelado">Cancelados <span data-count="cancelado"></span></button>
-        <button type="button" data-status="prueba">Pruebas <span data-count="prueba"></span></button>
       </div>
       <button type="button" class="btn ghost" id="adminRefresh">Actualizar</button>
     </div>
     <div class="admin-list" id="adminList"></div>
+    </div>
+
+    <!-- Pruebas: herramientas aparte de la vista de confirmar pedidos (solo admin; doble confirmación y registro) -->
+    <div data-panel="pruebas" hidden>
+      <p class="muted small">Nada de aquí confirma ni cancela pedidos. Cada acción pide confirmación y queda registrada con tu usuario, la fecha y el inventario que movió.</p>
+      <h3 class="table-title">Por verificar</h3>
+      <p class="muted small">Pedidos hechos mientras se probaba el sistema. Compruébalos por WhatsApp con el cliente; mientras tanto <b>siguen en su estado actual</b>.</p>
+      <div class="test-list" id="verifyList"></div>
+      <h3 class="table-title">Marcar un pedido como prueba</h3>
+      <div class="admin-form test-mark">
+        <label>Pedido<select id="markOrder"></select></label>
+        <div class="form-actions"><button type="button" class="btn ghost" id="markOrderBtn">Marcar como prueba</button></div>
+      </div>
+      <h3 class="table-title">Pedidos de prueba</h3>
+      <div class="test-list" id="testList"></div>
+      <h3 class="table-title">Registro de acciones</h3>
+      <div class="table-wrap"><table class="data-table" id="auditTable"></table></div>
     </div>
 
     <!-- Productos: agregar, modificar, activar o suspender -->

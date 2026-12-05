@@ -429,17 +429,19 @@ const ORDER_STATE_LABEL = { pendiente: 'Pendiente', revision: 'En revisión', co
 async function loadAdmin() {
   if (!isAdmin) return;
   $('#adminList').innerHTML = '<p class="muted">Cargando pedidos…</p>';
-  const [o, p, st, cu] = await Promise.all([
+  const [o, p, st, cu, au] = await Promise.all([
     sb.from('orders').select('id, user_id, items, subtotal, descuento, total, coupon, redeem, status, status_at, created_at, codigo, guest_name, guest_phone, direccion, nota, es_prueba, posible_prueba')
       .order('created_at', { ascending: false }).limit(500),
     sb.from('profiles').select('id, name, phone'),
     sb.from('existencias').select('clave, existencia'),
     sb.from('cupones').select('codigo, vence'),
+    sb.from('auditoria').select('id, fecha, usuario, accion, idpedido, detalle').order('id', { ascending: false }).limit(100),
   ]);
-  if (o.error || p.error || st.error || cu.error) return ($('#adminList').innerHTML = '<p class="muted">No se pudieron cargar los pedidos. Toca Actualizar.</p>');
+  if (o.error || p.error || st.error || cu.error || au.error) return ($('#adminList').innerHTML = '<p class="muted">No se pudieron cargar los pedidos. Toca Actualizar.</p>');
   adminData = { orders: o.data, profiles: p.data, stock: Object.fromEntries(st.data.map(x => [x.clave, Number(x.existencia)])),
-    coupons: Object.fromEntries(cu.data.map(c => [c.codigo, c])) };
+    coupons: Object.fromEntries(cu.data.map(c => [c.codigo, c])), audit: au.data };
   renderAdmin();
+  renderTests();
 }
 function renderAdmin() {
   const { orders, profiles, stock, coupons } = adminData;
@@ -458,7 +460,13 @@ function renderAdmin() {
   const demand = {};
   real.filter(isOpen).forEach(x => (Array.isArray(x.items) ? x.items : []).forEach(it => (demand[it.id] = (demand[it.id] || 0) + Number(it.qty))));
 
-  const list = adminStatus === 'prueba' ? orders.filter(x => x.es_prueba) : real.filter(x => x.status === adminStatus);
+  // Antes de confirmar, el inventario real tiene que estar cargado.
+  const zero = PRODUCTS.filter(p => p.active !== false && (stock[p.id] ?? 0) <= 0);
+  $('#ordersStockNote').hidden = !zero.length;
+  $('#ordersStockNote').innerHTML = `<b>⚠ ${zero.length} ${zero.length === 1 ? 'producto activo tiene' : 'productos activos tienen'} existencia 0 en el sistema.</b>
+    Corrige el inventario real en <button type="button" class="link-btn" data-section="inventario">Inventario</button> (Entradas o Ajustes) antes de confirmar pedidos.`;
+
+  const list = real.filter(x => x.status === adminStatus);
   if (!list.length) return ($('#adminList').innerHTML = `<p class="empty muted">No hay pedidos ${EMPTY_LABEL[adminStatus]}.</p>`);
   const fmtDate = d => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
   $('#adminList').innerHTML = list.map(x => {
@@ -498,8 +506,6 @@ function renderAdmin() {
       return `<li><span>${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(need, unit))}${info}</span><span>${money(Number(it.total) || 0)}</span></li>`;
     }).join('');
     const warns = [
-      x.posible_prueba && !x.es_prueba && `<div class="order-warn"><b>⚠ Este pedido se hizo mientras se probaba el sistema.</b> ¿Es un pedido real?
-        <span class="warn-actions"><button type="button" data-flag="real" data-id="${x.id}">Es real</button><button type="button" data-flag="prueba" data-id="${x.id}">Es prueba</button></span></div>`,
       short.length && `<div class="order-warn danger"><b>⛔ No se puede surtir.</b> ${short.map(z => escapeHtml(shortageText(z))).join('<br>')}.<br>Registra una Entrada en Inventario o ponlo en revisión.</div>`,
     ].filter(Boolean).join('');
     const act = (to, label, cls = 'ghost', off = false) => `<button class="btn ${cls}" data-set="${to}" data-id="${x.id}" ${off ? 'disabled title="Inventario insuficiente"' : ''}>${label}</button>`;
@@ -510,9 +516,6 @@ function renderAdmin() {
       entregado: act('confirmado', 'Regresar a confirmado'),
       cancelado: act('pendiente', 'Regresar a pendiente'),
     }[x.status];
-    const flag = x.es_prueba
-      ? `<button type="button" class="link-btn" data-flag="noprueba" data-id="${x.id}">No es prueba: regresarlo a pedidos (${ORDER_STATE_LABEL[x.status]})</button>`
-      : !x.posible_prueba ? `<button type="button" class="link-btn" data-flag="prueba" data-id="${x.id}">Marcar como prueba</button>` : '';
     const when = x.status !== 'pendiente' && x.status_at ? `<p class="muted small">${ORDER_STATE_LABEL[x.status]} el ${fmtDate(x.status_at)}</p>` : '';
     const disc = Number(x.descuento) > 0 ? `<span class="muted small">Subtotal ${money(sub)} · Descuento -${money(Number(x.descuento))}</span>` : '';
     return `<article class="order-card ${short.length ? 'cant' : ''} ${x.es_prueba ? 'is-test' : ''}">
@@ -523,7 +526,6 @@ function renderAdmin() {
       <ul class="order-items">${items}</ul>
       <div class="tags">${tags}</div>${when}
       <footer><div class="order-total">${disc}<strong>${money(Number(x.total))}</strong></div><div class="order-actions">${actions}</div></footer>
-      ${flag}
     </article>`;
   }).join('');
 }
@@ -531,17 +533,13 @@ document.addEventListener('click', async e => {
   const tab = e.target.closest('[data-status]');
   if (tab) { adminStatus = tab.dataset.status; return renderAdmin(); }
 
-  // Prueba / real: no cambia el estado del pedido; un pedido de prueba no cuenta en sellos ni inventario.
+  // Prueba / real (seccion Pruebas): no cambia el estado del pedido. Si el pedido tiene carne apartada,
+  // marcarlo como prueba REGRESA inventario y desmarcarlo lo vuelve a DESCONTAR: se pide una confirmacion adicional.
   const fl = e.target.closest('[data-flag]');
-  if (fl) {
-    const id = fl.dataset.id, kind = fl.dataset.flag;
-    if (kind === 'prueba' && !confirm(`¿Marcar el pedido #${id} como prueba?\n\nNo contará en ventas, sellos ni inventario. Sus movimientos de inventario se marcan como "prueba" (no se borran) y puedes deshacerlo.`)) return;
-    fl.disabled = true;
-    const patch = kind === 'real' ? { posible_prueba: false } : kind === 'prueba' ? { es_prueba: true, posible_prueba: false } : { es_prueba: false };
-    const { data, error } = await sb.from('orders').update(patch).eq('id', id).select('id');
-    if (error || !data?.length) { fl.disabled = false; return toast(error?.message?.includes('existencia') ? 'No se puede: el inventario quedaría negativo.' : 'No se pudo actualizar el pedido.', 5000); }
-    toast(kind === 'real' ? `Pedido #${id} marcado como real` : kind === 'prueba' ? `Pedido #${id} movido a Pruebas` : `Pedido #${id} regresó a pedidos reales`, 3500);
-    return loadAdmin();
+  if (fl) return flagOrder(fl.dataset.id, fl.dataset.flag, fl);
+  if (e.target.closest('#markOrderBtn')) {
+    const id = $('#markOrder').value;
+    return id ? flagOrder(id, 'prueba', $('#markOrderBtn')) : toast('Elige un pedido.');
   }
 
   const b = e.target.closest('[data-set]');
@@ -568,9 +566,72 @@ document.addEventListener('click', async e => {
 });
 $('#adminRefresh').addEventListener('click', loadAdmin);
 
+async function flagOrder(id, kind, btn) {
+  const x = adminData.orders.find(o => String(o.id) === String(id));
+  if (!x) return;
+  const state = ORDER_STATE_LABEL[x.status].toLowerCase();
+  const held = x.status === 'confirmado' || x.status === 'entregado';
+  const qty = (Array.isArray(x.items) ? x.items : []).map(it => `• ${fmtNum(it.qty)} ${it.unit === 'pz' ? 'pz' : 'kg'} de ${it.name}`).join('\n');
+  let patch;
+  if (kind === 'real') {
+    if (!confirm(`¿Ya comprobaste por WhatsApp que el pedido #${id} es real?\n\nSolo se quita el aviso. El pedido sigue ${state}: no se confirma ni se cancela.`)) return;
+    patch = { posible_prueba: false };
+  } else if (kind === 'prueba') {
+    if (!confirm(`¿Marcar el pedido #${id} como PRUEBA?\n\nDeja de contar en ventas y sellos. No se borra nada y se puede deshacer.`)) return;
+    if (held && !confirm(`CONFIRMACIÓN ADICIONAL\n\nEl pedido #${id} está ${state}, así que se van a REGRESAR al inventario:\n${qty}\n\nEsto cambia la existencia real y queda registrado con tu usuario. ¿Continuar?`)) return;
+    patch = { es_prueba: true, posible_prueba: false };
+  } else {
+    if (!confirm(`¿Regresar el pedido #${id} a pedidos reales (${state})?`)) return;
+    if (held && !confirm(`CONFIRMACIÓN ADICIONAL\n\nSe van a DESCONTAR del inventario:\n${qty}\n\nQueda registrado con tu usuario. ¿Continuar?`)) return;
+    patch = { es_prueba: false };
+  }
+  if (btn) btn.disabled = true;
+  const { data, error } = await sb.from('orders').update(patch).eq('id', id).select('id');
+  if (btn) btn.disabled = false;
+  if (error || !data?.length) return toast(/existencia/.test(error?.message || '') ? 'No se puede: el inventario quedaría negativo.' : 'No se pudo actualizar el pedido.', 5000);
+  toast(kind === 'real' ? `Pedido #${id} verificado como real` : kind === 'prueba' ? `Pedido #${id} marcado como prueba${held ? ' · inventario restaurado' : ''}` : `Pedido #${id} regresó a pedidos reales${held ? ' · inventario descontado' : ''}`, 4000);
+  loadAdmin();
+}
+
+// ---------- Panel: seccion Pruebas ----------
+const AUDIT_LABEL = { marcar_prueba: 'Marcó como prueba', desmarcar_prueba: 'Regresó a pedidos reales', verificado_real: 'Verificó como real' };
+function renderTests() {
+  const { orders, profiles, audit = [] } = adminData;
+  const fmtDate = d => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+  const who = x => (x.user_id ? (profiles.find(p => p.id === x.user_id) || {}).name || 'Cliente' : `${x.guest_name || 'Invitado'} (invitado)`);
+  const line = x => (Array.isArray(x.items) ? x.items : []).map(it => `${escapeHtml(it.name)} ${qtyLabel(Number(it.qty), it.unit === 'pz' ? 'pz' : 'kg')}`).join(' · ');
+  const card = (x, buttons) => `<article class="test-card">
+      <header><b>#${x.id}${x.codigo ? ` · ${escapeHtml(x.codigo)}` : ''}</b><span class="state-pill state-${x.status}">${ORDER_STATE_LABEL[x.status]}</span></header>
+      <p class="small"><b>${escapeHtml(who(x))}</b> · ${fmtDate(x.created_at)} · ${money(Number(x.total))}</p>
+      <p class="muted small">${line(x)}</p>
+      <div class="warn-actions">${buttons}</div>
+    </article>`;
+  const verify = orders.filter(x => x.posible_prueba && !x.es_prueba);
+  $('#verifyList').innerHTML = verify.length ? verify.map(x => card(x,
+    `<button type="button" data-flag="real" data-id="${x.id}">Es real (ya lo comprobé)</button><button type="button" data-flag="prueba" data-id="${x.id}">Es prueba</button>`)).join('')
+    : '<p class="muted small">No hay pedidos por verificar.</p>';
+  const tests = orders.filter(x => x.es_prueba);
+  $('#testList').innerHTML = tests.length ? tests.map(x => card(x, `<button type="button" data-flag="noprueba" data-id="${x.id}">No es prueba</button>`)).join('')
+    : '<p class="muted small">No hay pedidos marcados como prueba.</p>';
+  const sel = $('#markOrder'), keep = sel.value;
+  sel.innerHTML = '<option value="">Elige un pedido…</option>' + orders.filter(x => !x.es_prueba).map(x =>
+    `<option value="${x.id}">#${x.id} · ${escapeHtml(who(x))} · ${ORDER_STATE_LABEL[x.status]} · ${money(Number(x.total))}</option>`).join('');
+  sel.value = keep;
+  const qtyList = l => (l || []).map(z => `${fmtNum(z.cantidad)} ${z.unidad} de ${escapeHtml(z.producto)}`).join(', ');
+  $('#auditTable').innerHTML = audit.length
+    ? `<thead><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th class="num">Pedido</th><th>Inventario</th></tr></thead><tbody>` + audit.map(a => {
+        const d = a.detalle || {};
+        const invTxt = d.inventario_restaurado ? (d.inventario_restaurado.length ? `Regresó ${qtyList(d.inventario_restaurado)}` : 'Sin cambios')
+          : d.inventario_descontado ? (d.inventario_descontado.length ? `Descontó ${qtyList(d.inventario_descontado)}` : 'Sin cambios') : '—';
+        return `<tr><td class="small">${fmtDate(a.fecha)}</td><td>${escapeHtml((profiles.find(p => p.id === a.usuario) || {}).name || 'Admin')}</td>
+          <td>${AUDIT_LABEL[a.accion] || a.accion}</td><td class="num">#${a.idpedido}</td><td class="small">${invTxt}</td></tr>`;
+      }).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Aún no hay acciones registradas.</td></tr></tbody>';
+}
+
 // ---------- Panel: secciones ----------
 let adminSection = 'pedidos';
-const refreshAdmin = () => (adminSection === 'pedidos' ? loadAdmin() : loadInventory());
+const refreshAdmin = () => (adminSection === 'pedidos' || adminSection === 'pruebas' ? loadAdmin() : loadInventory());
 function showSection(name) {
   adminSection = name;
   document.querySelectorAll('[data-section]').forEach(b => b.classList.toggle('active', b.dataset.section === name));

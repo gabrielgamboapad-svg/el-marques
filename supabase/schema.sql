@@ -289,3 +289,11 @@ alter table public.productos add column minimo numeric(12,3) not null default 0 
 -- validar_salida: "Inventario insuficiente de X: se solicitan N kg y solo hay M kg disponibles".
 -- Datos: movimientos 29, 30, 34 y 35 (pares del pedido #10 que se anulan) marcados como 'reversado'.
 -- Texto completo de la migracion: Supabase -> Database -> Migrations -> revision_pruebas_cupones.
+
+-- ============ Registro de acciones de pruebas (migracion auditoria_pruebas) ============
+-- public.auditoria(id, fecha, usuario, accion, idpedido, detalle jsonb): solo lectura para admins; nadie la edita ni borra.
+-- Trigger auditar_pedido (AFTER UPDATE OF es_prueba, posible_prueba; corre antes que inventario_por_pedido):
+--   marcar_prueba    -> detalle.inventario_restaurado = [{producto, cantidad, unidad}]
+--   desmarcar_prueba -> detalle.inventario_descontado = [{producto, cantidad, unidad}]
+--   verificado_real  -> el admin quito el aviso "por verificar" (el pedido no cambia de estado)
+-- Solo un admin puede cambiar es_prueba / posible_prueba (RLS "admin cambia estado"; clientes: 0 filas, sin cuenta: sin permiso).

@@ -821,3 +821,8 @@ a.btn { text-decoration: none; }
 .pd-total { text-align: center; font-size: 16px; }
 .pd-total b { color: var(--gold); font-size: 20px; }
 .product .link-btn { padding: 0; margin-top: 4px; font-size: 13px; }
+
+/* Formularios del panel: ningun campo pasa del ancho del recuadro (en celular el select largo lo empujaba) */
+.admin-form > *, .admin-form label { min-width: 0; }
+.admin-form input, .admin-form select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.field-hint { font-size: 13px; color: var(--muted); line-height: 1.35; }

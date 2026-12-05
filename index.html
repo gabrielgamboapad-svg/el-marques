@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261205f">
+<link rel="stylesheet" href="styles.css?v=20261205g">
 </head>
 <body>
 <header class="topbar">
@@ -279,7 +279,7 @@
         <label>Categoría<input name="categoria" list="catList" maxlength="60" required></label>
         <datalist id="catList"></datalist>
         <label>Precio (MXN)<input name="precio" type="number" min="0" step="0.01" inputmode="decimal" required></label>
-        <label>Se vende por<select name="unidad"><option value="kg">Pieza con peso (precio por kg, inventario en kg)</option><option value="pz">Pieza fija sin peso (ej. sazonador)</option></select></label>
+        <label>Se vende por<select name="unidad"><option value="kg">Pieza con peso</option><option value="pz">Pieza fija (sin peso)</option></select><small class="field-hint">Con peso: precio por kg e inventario en kg. Fija: precio por pieza (ej. sazonador).</small></label>
         <label id="pesosRow">Pesos de pieza en gramos (separados por coma)<input name="pesos" maxlength="80" placeholder="Ej. 300, 400, 500" inputmode="numeric"></label>
         <label>Existencia mínima<input name="minimo" type="number" min="0" step="any" inputmode="decimal" placeholder="Ej. 2"></label>
         <p class="auth-msg" id="productMsg" role="alert"></p>
@@ -439,7 +439,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="logic.js?v=20261205f"></script>
-<script src="app.js?v=20261205f"></script>
+<script src="logic.js?v=20261205g"></script>
+<script src="app.js?v=20261205g"></script>
 </body>
 </html>

@@ -334,3 +334,6 @@ alter table public.productos add column minimo numeric(12,3) not null default 0 
 --   desde el ultimo canje confirmado (incluido), maximo 7. Ordenado por id de pedido.
 -- cupones: solo authenticated (user_id = auth.uid()), columna dia (CDMX) y unico (user_id, dia): un cupon por dia.
 -- inventario_por_pedido: suma por producto (varias piezas/pesos del mismo corte en un pedido).
+
+-- ============ envio_con_tarifas ============
+-- ajustes.costo_envio hasta 800 caracteres (varias lineas: envio gratis desde $1,000 y tarifas por distancia).

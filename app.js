@@ -67,7 +67,6 @@ const noMoreMsg = (p, key) => {
 
 function renderCatalog() {
   const list = PRODUCTS.filter(p => p.active !== false);
-  $('#soldOut').hidden = list.some(inStock);
   const cats = [...new Set(list.map(p => p.cat))];
   $('#catalog').innerHTML = cats.map(cat => `<h2>${escapeHtml(cat)}</h2><div class="grid">` + list.filter(p => p.cat === cat).map(p => {
     const n = inCart(p), out = !inStock(p);
@@ -1008,7 +1007,7 @@ $('#bulkForm').addEventListener('submit', async e => {
 });
 
 // Datos de la tienda (horarios, entrega, envio, compra minima, pagos, preparacion)
-const STORE_FIELDS = [['horarios', 'Horario'], ['zona_entrega', 'Zona de entrega'], ['costo_envio', 'Costo de envío'], ['compra_minima', 'Compra mínima'],
+const STORE_FIELDS = [['horarios', 'Horario'], ['zona_entrega', 'Zona de entrega'], ['costo_envio', 'Envíos a domicilio'], ['compra_minima', 'Compra mínima'],
   ['metodos_pago', 'Métodos de pago'], ['tiempo_preparacion', 'Tiempo de preparación']];
 async function loadShop() {
   const { data, error } = await sb.from('ajustes').select('horarios, zona_entrega, costo_envio, compra_minima, metodos_pago, tiempo_preparacion').maybeSingle();

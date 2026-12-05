@@ -728,9 +728,6 @@ body.has-peek { padding-bottom: 88px; }
 .min-note { font-size: 14px; color: #ffd28a; }
 .small-btn { padding: 8px 14px; font-size: 13px; margin-top: 8px; }
 
-/* Todo agotado */
-.sold-out-box { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 24px 20px; margin: 8px 0 20px; border-radius: 18px; border: 1px solid var(--gold); background: rgba(214,178,94,.07); }
-.sold-out-box strong { font: 600 26px/1.15 var(--serif); color: var(--gold); }
 
 /* Información de la tienda */
 .store-info { margin: 18px 0; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.02); }
@@ -826,3 +823,10 @@ a.btn { text-decoration: none; }
 .admin-form > *, .admin-form label { min-width: 0; }
 .admin-form input, .admin-form select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .field-hint { font-size: 13px; color: var(--muted); line-height: 1.35; }
+
+/* Info de la tienda: respeta los renglones (tarifas de envio) */
+.store-info dd { white-space: pre-line; }
+.admin-form textarea { font: inherit; color: var(--text); width: 100%; min-width: 0; box-sizing: border-box; padding: 12px 14px; border-radius: 12px;
+  background: rgba(0,0,0,.45); border: 1px solid var(--line); outline: none; resize: vertical; line-height: 1.45; }
+.admin-form textarea:focus { border-color: var(--gold); }
+@media (max-width: 599px) { .store-info dl > div { grid-template-columns: 1fr; gap: 2px; } .store-info dt { font-size: 13px; } }

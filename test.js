@@ -33,6 +33,12 @@ assert.ok(L.orderMessage({ arrachera: 1 }, { code: 42 }).startsWith('*Pedido El 
 assert.strictEqual(L.recomputeTotal([{ id: 'ribeye', qty: 0.5 }, { id: 'sazonador', qty: 1 }]), 349 * 0.5 + 59);
 assert.strictEqual(L.recomputeTotal([{ id: 'nope', qty: 1 }]), null, 'corte desconocido');
 assert.strictEqual(L.recomputeTotal([{ id: 'ribeye', qty: -1 }]), null, 'cantidad invalida');
+assert.strictEqual(L.slugify('Costilla Cargada'), 'costilla-cargada');
+assert.strictEqual(L.slugify('Picaña Añeja!!'), 'picana-aneja', 'sin acentos ni simbolos');
+assert.strictEqual(L.slugify('Rib Eye', ['rib-eye', 'rib-eye-2']), 'rib-eye-3', 'no repite claves');
+assert.ok(/^[a-z0-9-]{2,40}$/.test(L.slugify('x'.repeat(80))) && /^[a-z0-9-]{2,40}$/.test(L.slugify('ñ')), 'cumple la regla de la base de datos');
+assert.deepStrictEqual(L.productFromRow({ idproducto: 7, clave: 'ribeye', nombre: 'Rib Eye', categoria: 'Res', precio: '349.00', unidad: 'kg', activo: true }),
+  { id: 'ribeye', dbId: 7, cat: 'Res', name: 'Rib Eye', price: 349, unit: 'kg', active: true });
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
 
 console.log('ok');

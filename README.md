@@ -17,7 +17,15 @@ Dar acceso a una cuenta ya registrada (Supabase → SQL Editor):
 insert into public.admins (user_id) select id from auth.users where email = 'correo@ejemplo.com';
 ```
 
-Precios, regalo, mínimo para sello y número de WhatsApp: arriba de `logic.js`. Esquema de base de datos: `supabase/schema.sql`.
+## Inventario (Panel → Productos / Inventario)
+- **Productos** (tabla `productos`): agregar, editar, activar o suspender. Un producto suspendido no aparece en la tienda pero conserva su historial. La tienda carga el catálogo desde aquí.
+- **Movimientos** (tabla `movimientos`: `idproducto`, `tipodemovimiento` = Entrada/Salida, `cantidad`). La existencia inicial se registra como una Entrada. No se puede sacar más de lo que hay.
+- **Existencias actuales** (vista `existencias`):
+```sql
+select idproducto, nombre, existencia, unidad from public.existencias order by idproducto;
+```
+
+Regalo, mínimo para sello y número de WhatsApp: arriba de `logic.js` (los productos de `logic.js` solo se usan si no carga la base de datos). Esquema de base de datos: `supabase/schema.sql`.
 
 ```
 python -m http.server 5173   # abrir http://localhost:5173

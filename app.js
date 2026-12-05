@@ -19,7 +19,7 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6
 function show(id) {
   if (isAdmin) id = 'admin';                         // la cuenta admin solo usa el Panel
   else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
-  if (id === 'admin') loadAdmin();
+  if (id === 'admin') refreshAdmin();
   document.querySelectorAll('.view').forEach(v => (v.hidden = v.id !== id));
   document.querySelectorAll('.tabs button, .topnav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
   scrollTo(0, 0);
@@ -29,11 +29,12 @@ addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 // ---------- Catalogo ----------
 function renderCatalog() {
-  const cats = [...new Set(PRODUCTS.map(p => p.cat))];
-  $('#catalog').innerHTML = cats.map(cat => `<h2>${cat}</h2><div class="grid">` + PRODUCTS.filter(p => p.cat === cat).map(p => `
+  const list = PRODUCTS.filter(p => p.active !== false);
+  const cats = [...new Set(list.map(p => p.cat))];
+  $('#catalog').innerHTML = cats.map(cat => `<h2>${escapeHtml(cat)}</h2><div class="grid">` + list.filter(p => p.cat === cat).map(p => `
     <div class="product has-thumb">
-      <div class="thumb">${PHOTOS.includes(p.id) ? `<img src="assets/cortes/${p.id}.jpg" alt="${p.name}" loading="lazy">` : ''}</div>
-      <div><div class="name">${p.name}</div><div class="price">${money(p.price)} / ${p.unit}</div></div>
+      <div class="thumb">${PHOTOS.includes(p.id) ? `<img src="assets/cortes/${p.id}.jpg" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}</div>
+      <div><div class="name">${escapeHtml(p.name)}</div><div class="price">${money(p.price)} / ${p.unit}</div></div>
       ${cart[p.id]
         ? `<div class="stepper"><button data-q="${p.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(cart[p.id], p.unit)}</output><button data-q="${p.id}" data-d="1" aria-label="Más">+</button></div>`
         : `<button class="add" data-q="${p.id}" data-d="1">Agregar</button>`}
@@ -51,9 +52,9 @@ document.addEventListener('click', e => {
 });
 
 function renderWeek() {
-  $('#weekList').innerHTML = FEATURED.map(id => PRODUCTS.find(p => p.id === id)).map(p => `
-    <li><button data-q="${p.id}" data-d="1" aria-label="Agregar 250 g de ${p.name}">
-      <span class="n">${p.name}</span>
+  $('#weekList').innerHTML = FEATURED.map(id => PRODUCTS.find(p => p.id === id)).filter(p => p && p.active !== false).map(p => `
+    <li><button data-q="${p.id}" data-d="1" aria-label="Agregar 250 g de ${escapeHtml(p.name)}">
+      <span class="n">${escapeHtml(p.name)}</span>
       <span class="p ${cart[p.id] ? 'in' : ''}">${cart[p.id] ? '✓ ' + qtyLabel(cart[p.id], p.unit) + ' · +250 g' : money(p.price) + '/kg  ＋'}</span>
     </button></li>`).join('') + '<li class="more"><button data-go="cortes">y más…</button></li>';
 }
@@ -65,7 +66,7 @@ function renderCart() {
   $('#checkout').hidden = lines.length === 0;
   $('#cartList').innerHTML = lines.map(l => `
     <div class="product">
-      <div><div class="name">${l.name}</div><div class="line-total">${money(l.price)}/${l.unit} · ${money(l.total)}</div></div>
+      <div><div class="name">${escapeHtml(l.name)}</div><div class="line-total">${money(l.price)}/${l.unit} · ${money(l.total)}</div></div>
       <div class="stepper"><button data-q="${l.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(l.qty, l.unit)}</output><button data-q="${l.id}" data-d="1" aria-label="Más">+</button></div>
     </div>`).join('');
   const total = cartTotal(cart);
@@ -185,6 +186,12 @@ function renderPromos() {
 // ---------- Cuenta (Supabase Auth) ----------
 const escapeHtml = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// ---------- Catalogo desde Supabase (si falla, se queda la lista de logic.js) ----------
+async function loadCatalog() {
+  const { data, error } = await sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo').order('idproducto');
+  if (!error && data?.length) PRODUCTS.splice(0, PRODUCTS.length, ...data.map(productFromRow));
+}
+
 async function loadAccount() {
   const { data: { session } } = await sb.auth.getSession();
   user = session?.user ?? null;
@@ -197,13 +204,14 @@ async function loadAccount() {
     isAdmin = !!(await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle()).data;
     if (profile?.name && !$('#fName').value) { $('#fName').value = profile.name; store.set('fName', profile.name); }
   } else { profile = null; orderList = []; isAdmin = false; }
+  await loadCatalog();
   ({ stamps, pending } = stampsFromOrders(orderList));
   document.querySelectorAll('[data-admin]').forEach(e => (e.hidden = !isAdmin));
   document.body.classList.toggle('admin-mode', isAdmin);
   render();
   const want = isAdmin ? 'admin' : location.hash.slice(1) === 'admin' ? 'inicio' : location.hash.slice(1) || 'inicio';
   if (document.querySelector('.view:not([hidden])')?.id !== want) show(want);   // sin saltar al inicio si ya esta ahi
-  else if (want === 'admin') loadAdmin();
+  else if (want === 'admin') refreshAdmin();
 }
 // Al volver de WhatsApp (o de otra app) se refrescan sellos: el admin pudo haber confirmado.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user) loadAccount(); });
@@ -349,6 +357,136 @@ document.addEventListener('click', async e => {
   loadAdmin();
 });
 $('#adminRefresh').addEventListener('click', loadAdmin);
+
+// ---------- Panel: secciones ----------
+let adminSection = 'pedidos';
+const refreshAdmin = () => (adminSection === 'pedidos' ? loadAdmin() : loadInventory());
+function showSection(name) {
+  adminSection = name;
+  document.querySelectorAll('[data-section]').forEach(b => b.classList.toggle('active', b.dataset.section === name));
+  document.querySelectorAll('[data-panel]').forEach(p => (p.hidden = p.dataset.panel !== name));
+  refreshAdmin();
+}
+
+// ---------- Panel: productos e inventario ----------
+let inv = { products: [], stock: {}, moves: [] };
+const fmtQty = (n, unit) => Number(n).toLocaleString('es-MX', unit === 'pz' ? { maximumFractionDigits: 3 } : { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
+async function loadInventory() {
+  if (!isAdmin) return;
+  const [p, st, m] = await Promise.all([
+    sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo').order('idproducto'),
+    sb.from('existencias').select('idproducto, existencia'),
+    // ponytail: muestra los ultimos 200 movimientos; paginar cuando el historial crezca.
+    sb.from('movimientos').select('idmovimiento, idproducto, tipodemovimiento, cantidad, nota, fecha').order('idmovimiento', { ascending: false }).limit(200),
+  ]);
+  if (p.error || st.error || m.error) return toast('No se pudo cargar el inventario.');
+  inv = { products: p.data, stock: Object.fromEntries(st.data.map(x => [x.idproducto, Number(x.existencia)])), moves: m.data };
+  PRODUCTS.splice(0, PRODUCTS.length, ...p.data.map(productFromRow));
+  renderInventory();
+}
+
+function renderInventory() {
+  const { products, stock, moves } = inv;
+  const byId = Object.fromEntries(products.map(p => [p.idproducto, p]));
+  const stateTag = p => `<span class="tag ${p.activo ? 'ok' : 'warn'}">${p.activo ? 'Activo' : 'Suspendido'}</span>`;
+  const stockCell = p => { const n = stock[p.idproducto] || 0; return `<span class="${n <= 0 ? 'qty-out' : ''}">${fmtQty(n, p.unidad)} ${p.unidad}</span>${n <= 0 ? ' <span class="tag warn">Agotado</span>' : ''}`; };
+
+  $('#catList').innerHTML = [...new Set(products.map(p => p.categoria))].map(c => `<option value="${escapeHtml(c)}">`).join('');
+  $('#productTable').innerHTML = `<thead><tr><th class="num">ID</th><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Existencia</th><th>Estado</th><th></th></tr></thead><tbody>` +
+    products.map(p => `<tr class="${p.activo ? '' : 'off'}">
+      <td class="num">${p.idproducto}</td><td><b>${escapeHtml(p.nombre)}</b></td><td>${escapeHtml(p.categoria)}</td>
+      <td class="num">${money(Number(p.precio))}/${p.unidad}</td><td class="num">${stockCell(p)}</td><td>${stateTag(p)}</td>
+      <td class="row-actions"><button type="button" data-edit="${p.idproducto}">Editar</button><button type="button" data-toggle="${p.idproducto}">${p.activo ? 'Suspender' : 'Activar'}</button></td></tr>`).join('') + '</tbody>';
+
+  const sel = $('#moveForm').idproducto, keep = sel.value;
+  sel.innerHTML = '<option value="">Elige un producto…</option>' + products.map(p =>
+    `<option value="${p.idproducto}">${p.idproducto} · ${escapeHtml(p.nombre)} (${p.unidad})${p.activo ? '' : ' — suspendido'}</option>`).join('');
+  sel.value = keep;
+
+  $('#stockTable').innerHTML = `<thead><tr><th class="num">idproducto</th><th>Producto</th><th class="num">Existencia</th><th>Estado</th></tr></thead><tbody>` +
+    products.map(p => `<tr class="${p.activo ? '' : 'off'}"><td class="num">${p.idproducto}</td><td>${escapeHtml(p.nombre)}</td><td class="num">${stockCell(p)}</td><td>${stateTag(p)}</td></tr>`).join('') + '</tbody>';
+
+  $('#moveTable').innerHTML = moves.length
+    ? `<thead><tr><th class="num">idproducto</th><th>Producto</th><th>tipodemovimiento</th><th class="num">cantidad</th><th>Fecha</th><th>Nota</th></tr></thead><tbody>` +
+      moves.map(m => { const p = byId[m.idproducto] || {}; return `<tr><td class="num">${m.idproducto}</td><td>${escapeHtml(p.nombre || '')}</td>
+        <td><span class="${m.tipodemovimiento === 'Entrada' ? 't-in' : 't-out'}">${m.tipodemovimiento}</span></td><td class="num">${fmtQty(m.cantidad, p.unidad)}</td>
+        <td class="small">${new Date(m.fecha).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}</td><td class="small muted">${escapeHtml(m.nota || '')}</td></tr>`; }).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Aún no hay movimientos. Registra la existencia inicial de cada producto como una Entrada.</td></tr></tbody>';
+}
+
+const productForm = $('#productForm');
+function resetProductForm() {
+  productForm.reset(); productForm.idproducto.value = '';
+  $('#productFormTitle').textContent = 'Nuevo producto';
+  $('#productSave').textContent = 'Agregar producto';
+  $('#productCancel').hidden = true; $('#productMsg').textContent = '';
+}
+$('#productCancel').addEventListener('click', resetProductForm);
+productForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = productForm, msg = $('#productMsg');
+  const id = f.idproducto.value, nombre = f.nombre.value.trim(), categoria = f.categoria.value.trim(), precio = Number(f.precio.value), unidad = f.unidad.value;
+  msg.className = 'auth-msg';
+  if (nombre.length < 2) return (msg.textContent = 'Escribe el nombre del producto.');
+  if (categoria.length < 2) return (msg.textContent = 'Escribe la categoría.');
+  if (f.precio.value === '' || !(precio >= 0)) return (msg.textContent = 'Escribe un precio válido.');
+  const row = { nombre, categoria, precio, unidad };
+  $('#productSave').disabled = true;
+  const { error } = id
+    ? await sb.from('productos').update(row).eq('idproducto', id)
+    : await sb.from('productos').insert({ ...row, clave: slugify(nombre, inv.products.map(p => p.clave)) });
+  $('#productSave').disabled = false;
+  if (error) return (msg.textContent = 'No se pudo guardar el producto. Intenta de nuevo.');
+  toast(id ? `Producto #${id} actualizado` : `"${nombre}" agregado al catálogo`);
+  resetProductForm();
+  loadInventory();
+});
+
+const moveForm = $('#moveForm');
+moveForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = moveForm, msg = $('#moveMsg');
+  const p = inv.products.find(x => String(x.idproducto) === f.idproducto.value);
+  const cantidad = Number(f.cantidad.value), tipo = f.tipodemovimiento.value;
+  msg.className = 'auth-msg';
+  if (!p) return (msg.textContent = 'Elige un producto.');
+  if (!(cantidad > 0)) return (msg.textContent = 'Escribe una cantidad mayor a 0.');
+  if (p.unidad === 'pz' && !Number.isInteger(cantidad)) return (msg.textContent = 'Las piezas van en números enteros.');
+  $('#moveSave').disabled = true;
+  const { error } = await sb.from('movimientos').insert({ idproducto: p.idproducto, tipodemovimiento: tipo, cantidad, nota: f.nota.value.trim() || null });
+  $('#moveSave').disabled = false;
+  if (error) return (msg.textContent = /insuficiente/i.test(error.message)
+    ? `No alcanza: de ${p.nombre} hay ${fmtQty(inv.stock[p.idproducto] || 0, p.unidad)} ${p.unidad}.`
+    : 'No se pudo registrar el movimiento. Intenta de nuevo.');
+  toast(`${tipo} de ${fmtQty(cantidad, p.unidad)} ${p.unidad} de ${p.nombre} registrada`);
+  f.cantidad.value = ''; f.nota.value = '';
+  loadInventory();
+});
+
+document.addEventListener('click', async e => {
+  const sec = e.target.closest('[data-section]');
+  if (sec) return showSection(sec.dataset.section);
+  const ed = e.target.closest('[data-edit]');
+  if (ed) {
+    const p = inv.products.find(x => String(x.idproducto) === ed.dataset.edit);
+    const f = productForm;
+    f.idproducto.value = p.idproducto; f.nombre.value = p.nombre; f.categoria.value = p.categoria; f.precio.value = Number(p.precio); f.unidad.value = p.unidad;
+    $('#productFormTitle').textContent = `Editar producto #${p.idproducto}`;
+    $('#productSave').textContent = 'Guardar cambios';
+    $('#productCancel').hidden = false; $('#productMsg').textContent = '';
+    return f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  const tg = e.target.closest('[data-toggle]');
+  if (tg) {
+    const p = inv.products.find(x => String(x.idproducto) === tg.dataset.toggle);
+    tg.disabled = true;
+    const { error } = await sb.from('productos').update({ activo: !p.activo }).eq('idproducto', p.idproducto);
+    if (error) { tg.disabled = false; return toast('No se pudo cambiar el estado.'); }
+    toast(`${p.nombre} ${p.activo ? 'suspendido: ya no aparece en la tienda' : 'activado: ya aparece en la tienda'}`);
+    loadInventory();
+  }
+});
 
 function render() { renderPromos(); renderWeek(); renderCatalog(); renderCart(); renderLoyalty(); }
 render(); resetGame();

@@ -74,3 +74,76 @@ create policy "admin ve perfiles" on public.profiles for select to authenticated
 
 -- Dar acceso al panel a una cuenta ya registrada:
 -- insert into public.admins (user_id) select id from auth.users where email = 'correo@ejemplo.com';
+
+-- ===================== Inventario (migracion inventario) =====================
+-- Catalogo de productos. "clave" es el id que usa la app (carrito y fotos en assets/cortes/<clave>.jpg).
+-- No se borran: se suspenden (activo = false) para no perder su historial de movimientos.
+create table public.productos (
+  idproducto bigint generated always as identity primary key,
+  clave text not null unique check (clave ~ '^[a-z0-9-]{2,40}$'),
+  nombre text not null check (char_length(nombre) between 2 and 60),
+  categoria text not null check (char_length(categoria) between 2 and 60),
+  precio numeric(10,2) not null check (precio >= 0),
+  unidad text not null check (unidad in ('kg', 'pz')),
+  activo boolean not null default true,
+  creado timestamptz not null default now()
+);
+-- (Se cargaron los 15 productos del menu: idproducto 1 = Arrachera ... 15 = Sazonador.)
+alter table public.productos enable row level security;
+create policy "catalogo publico" on public.productos for select to anon, authenticated using (activo);
+create policy "admin ve todos los productos" on public.productos for select to authenticated using ((select private.is_admin()));
+create policy "admin agrega productos" on public.productos for insert to authenticated with check ((select private.is_admin()));
+create policy "admin modifica productos" on public.productos for update to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
+revoke all on public.productos from anon, authenticated;
+grant select on public.productos to anon, authenticated;
+grant insert (clave, nombre, categoria, precio, unidad, activo) on public.productos to authenticated;
+grant update (nombre, categoria, precio, unidad, activo) on public.productos to authenticated;
+
+-- Movimientos (formato: idproducto, tipodemovimiento, cantidad). Historial: no se editan ni borran.
+create table public.movimientos (
+  idmovimiento bigint generated always as identity primary key,
+  idproducto bigint not null references public.productos (idproducto),
+  tipodemovimiento text not null check (tipodemovimiento in ('Entrada', 'Salida')),
+  cantidad numeric(12,3) not null check (cantidad > 0),
+  nota text check (char_length(nota) <= 120),
+  usuario uuid default auth.uid() references auth.users (id) on delete set null,
+  fecha timestamptz not null default now()
+);
+create index movimientos_idproducto_idx on public.movimientos (idproducto);
+create index movimientos_usuario_idx on public.movimientos (usuario);
+alter table public.movimientos enable row level security;
+create policy "admin ve movimientos" on public.movimientos for select to authenticated using ((select private.is_admin()));
+create policy "admin registra movimientos" on public.movimientos for insert to authenticated with check ((select private.is_admin()));
+revoke all on public.movimientos from anon, authenticated;
+grant select on public.movimientos to authenticated;
+grant insert (idproducto, tipodemovimiento, cantidad, nota) on public.movimientos to authenticated;
+
+-- No permite sacar mas de lo que hay (bloquea la fila del producto para evitar dos salidas a la vez).
+create or replace function private.validar_salida()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare actual numeric;
+begin
+  if new.tipodemovimiento = 'Salida' then
+    perform 1 from public.productos where idproducto = new.idproducto for update;
+    select coalesce(sum(case tipodemovimiento when 'Entrada' then cantidad else -cantidad end), 0)
+      into actual from public.movimientos where idproducto = new.idproducto;
+    if actual < new.cantidad then
+      raise exception 'Existencia insuficiente: hay %, se quieren sacar %', actual, new.cantidad using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function private.validar_salida() from public, anon, authenticated;
+create trigger validar_salida before insert on public.movimientos
+  for each row execute function private.validar_salida();
+
+-- CONSULTA DE EXISTENCIAS ACTUALES: entradas - salidas por producto.
+create view public.existencias with (security_invoker = true) as
+select p.idproducto, p.clave, p.nombre, p.unidad, p.activo,
+       coalesce(sum(case m.tipodemovimiento when 'Entrada' then m.cantidad else -m.cantidad end), 0) as existencia
+from public.productos p
+left join public.movimientos m on m.idproducto = p.idproducto
+group by p.idproducto;
+revoke all on public.existencias from anon, authenticated;
+grant select on public.existencias to authenticated;
+-- Uso:  select idproducto, nombre, existencia, unidad from public.existencias order by idproducto;

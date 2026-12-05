@@ -210,8 +210,16 @@
   <section class="view" id="admin" hidden>
     <header class="head">
       <h1>Panel <em>Marqués</em></h1>
-      <p class="muted">Confirma cada pedido cuando cierres la venta por WhatsApp. Al confirmarlo, el cliente gana su sello.</p>
+      <p class="muted">Pedidos, productos e inventario de la carnicería.</p>
     </header>
+    <div class="auth-tabs admin-sections" role="tablist">
+      <button type="button" data-section="pedidos" class="active">Pedidos</button>
+      <button type="button" data-section="productos">Productos</button>
+      <button type="button" data-section="inventario">Inventario</button>
+    </div>
+
+    <div data-panel="pedidos">
+    <p class="muted small">Confirma cada pedido cuando cierres la venta por WhatsApp. Al confirmarlo, el cliente gana su sello.</p>
     <div class="admin-bar">
       <div class="auth-tabs admin-tabs" role="tablist">
         <button type="button" data-status="pendiente" class="active">Pendientes <span data-count="pendiente"></span></button>
@@ -221,6 +229,43 @@
       <button type="button" class="btn ghost" id="adminRefresh">Actualizar</button>
     </div>
     <div class="admin-list" id="adminList"></div>
+    </div>
+
+    <!-- Productos: agregar, modificar, activar o suspender -->
+    <div data-panel="productos" hidden>
+      <form class="admin-form" id="productForm" novalidate>
+        <h3 id="productFormTitle">Nuevo producto</h3>
+        <input type="hidden" name="idproducto">
+        <label>Nombre<input name="nombre" maxlength="60" required></label>
+        <label>Categoría<input name="categoria" list="catList" maxlength="60" required></label>
+        <datalist id="catList"></datalist>
+        <label>Precio (MXN)<input name="precio" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+        <label>Se vende por<select name="unidad"><option value="kg">Kilo (kg)</option><option value="pz">Pieza (pz)</option></select></label>
+        <p class="auth-msg" id="productMsg" role="alert"></p>
+        <div class="form-actions">
+          <button class="btn gold" id="productSave">Agregar producto</button>
+          <button type="button" class="btn ghost" id="productCancel" hidden>Cancelar</button>
+        </div>
+      </form>
+      <div class="table-wrap"><table class="data-table" id="productTable"></table></div>
+    </div>
+
+    <!-- Inventario: movimientos (entrada / salida) y existencias actuales -->
+    <div data-panel="inventario" hidden>
+      <form class="admin-form" id="moveForm" novalidate>
+        <h3>Registrar movimiento</h3>
+        <label>Producto<select name="idproducto" required></select></label>
+        <label>Tipo de movimiento<select name="tipodemovimiento"><option value="Entrada">Entrada</option><option value="Salida">Salida</option></select></label>
+        <label>Cantidad<input name="cantidad" type="number" min="0.001" step="0.001" inputmode="decimal" required></label>
+        <label>Nota (opcional)<input name="nota" maxlength="120" placeholder="Ej. existencia inicial, venta en tienda, merma"></label>
+        <p class="auth-msg" id="moveMsg" role="alert"></p>
+        <div class="form-actions"><button class="btn gold" id="moveSave">Registrar</button></div>
+      </form>
+      <h3 class="table-title">Existencias actuales</h3>
+      <div class="table-wrap"><table class="data-table" id="stockTable"></table></div>
+      <h3 class="table-title">Movimientos</h3>
+      <div class="table-wrap"><table class="data-table" id="moveTable"></table></div>
+    </div>
   </section>
 
 </main>

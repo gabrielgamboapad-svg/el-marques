@@ -90,6 +90,18 @@ function recomputeTotal(items) {
   return Math.round(sum * 100) / 100;
 }
 
+// Fila de la tabla productos (Supabase) -> producto de la app. "clave" es el id del carrito y de la foto.
+const productFromRow = r => ({ id: r.clave, dbId: r.idproducto, cat: r.categoria, name: r.nombre, price: Number(r.precio), unit: r.unidad, active: r.activo });
+
+// Clave para un producto nuevo a partir de su nombre ("Costilla Cargada" -> "costilla-cargada"), sin repetir las existentes.
+function slugify(name, taken = []) {
+  const base = String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'producto';
+  let clave = base.length < 2 ? base + '-1' : base;
+  for (let n = 2; taken.includes(clave); n++) clave = `${base}-${n}`;
+  return clave;
+}
+
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, stampsFromOrders, recomputeTotal, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, stampsFromOrders, recomputeTotal, productFromRow, slugify, orderMessage, whatsappURL, qtyLabel, money };

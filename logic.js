@@ -3,9 +3,11 @@
 const WHATSAPP = '525574580721'; // 55 7458 0721 (MX)
 
 // Perillas del negocio: ajustar aqui sin tocar el resto.
-const STAMPS_FOR_REWARD = 6;
+const STAMPS_FOR_REWARD = 7;
+const WELCOME_STAMPS = 2;                  // sellos de regalo al crear la cuenta
 const MIN_ORDER_FOR_STAMP = 500;           // MXN minimos para ganar un sello
-const REWARD = '1/2 kg de Arrachera GRATIS';
+const REWARD_PCT = 10;                     // tarjeta completa: % de descuento en el siguiente pedido
+const REWARD = '10% de descuento en tu siguiente pedido';
 const COUPON_PCT = 10;                     // % de descuento del cupon del juego
 const COUPON_DAYS = 7;                     // dias de vigencia del cupon
 // Cortes con foto en assets/cortes/<id>.jpg (800x600). Al agregar una foto, sumar su id aqui.
@@ -36,56 +38,86 @@ const money = n => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: Numb
 const qtyLabel = (qty, unit) =>
   unit === 'pz' ? `${qty} pz` : qty < 1 ? `${qty * 1000} g` : `${qty} kg`;
 
-// cart: { [id]: qty }
-// Baja el carrito a lo que hay en existencia. Devuelve el carrito nuevo y los nombres que se ajustaron.
-function clampCart(cart) {
-  const out = {}, changed = [];
-  for (const [id, qty] of Object.entries(cart)) {
-    const p = PRODUCTS.find(x => x.id === id);
-    if (!p || p.active === false) continue;          // producto suspendido: sale del carrito
-    const max = maxQty(p);
-    if (qty > max) { changed.push(p.name); if (max > 0) out[id] = max; } else out[id] = qty;
-  }
-  return { cart: out, changed };
+// ---------- Venta por pieza ----------
+// Los productos por kilo se venden en piezas de los pesos que define el admin (p.pesos, en kg);
+// el inventario sigue en kg. Los productos 'pz' (ej. sazonador) son piezas sin peso.
+// carrito: { 'ribeye@400': 2 piezas, 'sazonador': 1 pieza }
+const gramsLabel = kg => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${fmtNum(kg)} kg`);
+const cartKey = (id, peso) => (peso ? `${id}@${Math.round(peso * 1000)}` : id);
+function parseKey(key) {
+  const [id, g] = String(key).split('@');
+  return { id, peso: g ? Number(g) / 1000 : null };
 }
+const sizesOf = p => (p.unit === 'pz' ? [null] : [...(p.pesos || [])].sort((a, b) => a - b));
+const piecePrice = (p, peso) => (p.unit === 'pz' ? p.price : Math.round(p.price * peso * 100) / 100);
+const piecesLabel = n => `${n} ${n === 1 ? 'pieza' : 'piezas'}`;
 
 function cartLines(cart) {
-  return PRODUCTS.filter(p => cart[p.id] > 0).map(p => ({ ...p, qty: cart[p.id], total: Math.round(p.price * cart[p.id] * 100) / 100 }));
+  const order = id => PRODUCTS.findIndex(p => p.id === id);
+  return Object.entries(cart).map(([key, piezas]) => {
+    const { id, peso } = parseKey(key), p = PRODUCTS.find(x => x.id === id);
+    if (!p || !(piezas > 0) || (p.unit !== 'pz' && !peso)) return null;   // corte desconocido o carrito viejo por kilos
+    const each = piecePrice(p, peso);
+    return { ...p, key, peso, piezas, each, qty: p.unit === 'pz' ? piezas : Math.round(piezas * peso * 1000) / 1000,
+      total: Math.round(each * piezas * 100) / 100 };
+  }).filter(Boolean).sort((a, b) => order(a.id) - order(b.id) || (a.peso || 0) - (b.peso || 0));
 }
 
-const cartTotal = cart => cartLines(cart).reduce((s, l) => s + l.total, 0);
+const cartTotal = cart => Math.round(cartLines(cart).reduce((s, l) => s + l.total, 0) * 100) / 100;
 
-// Lo maximo que se puede pedir de un producto: su existencia redondeada hacia abajo al paso (250 g o 1 pz).
-// Sin dato de existencia (lista local de respaldo) no hay limite.
-function maxQty(p) {
+// Cuantas piezas de ese peso se pueden pedir: lo que queda de existencia (en kg) despues de las otras
+// piezas del mismo corte que ya estan en el carrito. Sin dato de existencia no hay limite.
+function maxPieces(cart, key) {
+  const { id, peso } = parseKey(key), p = PRODUCTS.find(x => x.id === id);
+  if (!p || p.active === false) return 0;
+  if (p.unit === 'pz' ? peso : !sizesOf(p).some(w => Math.abs(w - peso) < 1e-6)) return 0;   // peso que el admin no ofrece
   if (p.stock === undefined) return Infinity;
-  const s = step(p.unit);
-  return Math.max(0, Math.round(Math.floor((p.stock + 1e-9) / s) * s * 100) / 100);
+  const used = cartLines(cart).filter(l => l.id === id && l.key !== key).reduce((s, l) => s + l.qty, 0);
+  return Math.max(0, Math.min(50, Math.floor((p.stock - used + 1e-9) / (p.unit === 'pz' ? 1 : peso))));
 }
+const inStock = p => sizesOf(p).some(w => maxPieces({}, cartKey(p.id, w)) > 0);
 
-// Si al sumar se pasa de la existencia, regresa el MISMO carrito (asi la app sabe que debe avisar).
-function changeQty(cart, id, dir) {
-  const p = PRODUCTS.find(x => x.id === id);
-  const next = Math.max(0, Math.round(((cart[id] || 0) + dir * step(p.unit)) * 100) / 100);
-  if (dir > 0 && next > maxQty(p)) return cart;
+// Pone n piezas de ese peso. Si pasa de lo disponible regresa el MISMO carrito (la app avisa).
+function setPieces(cart, key, n) {
+  if (n > maxPieces(cart, key)) return cart;
   const out = { ...cart };
-  if (next) out[id] = next; else delete out[id];
+  if (n > 0) out[key] = n; else delete out[key];
   return out;
 }
 
+// Baja el carrito a lo que hay. Quita cortes suspendidos, pesos que ya no se ofrecen y el formato viejo por kilos.
+function clampCart(cart) {
+  const out = {}, changed = [];
+  for (const [key, n] of Object.entries(cart)) {
+    const { id, peso } = parseKey(key), p = PRODUCTS.find(x => x.id === id);
+    const offered = p && (p.unit === 'pz' ? !peso : sizesOf(p).some(w => Math.abs(w - peso) < 1e-6));
+    if (!p || p.active === false || !offered) { if (p && peso) changed.push(p.name); continue; }
+    const max = maxPieces(out, key);
+    if (n > max) { changed.push(p.name); if (max > 0) out[key] = max; } else out[key] = n;
+  }
+  return { cart: out, changed: [...new Set(changed)] };
+}
+
+// Texto de un renglon de pedido: "2 piezas de 400 g" (o "750 g" en pedidos viejos por kilo).
+const itemLabel = it => (Number(it.piezas) > 0
+  ? `${piecesLabel(Number(it.piezas))}${Number(it.peso) > 0 ? ` de ${gramsLabel(Number(it.peso))}` : ''}`
+  : qtyLabel(Number(it.qty), it.unit === 'pz' ? 'pz' : 'kg'));
+
 // Sellos a partir de los pedidos guardados en Supabase (los confirma la carniceria).
 // Un pedido confirmado que canjea el regalo reinicia la tarjeta; ese mismo pedido puede sumar sello.
+// Al crear la cuenta se regalan WELCOME_STAMPS (solo en la primera tarjeta). Mismo calculo que private.sellos en la base de datos.
 function stampsFromOrders(orders) {
-  let stamps = 0, pending = 0;
-  for (const o of [...orders].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))) {
+  let stamps = WELCOME_STAMPS, pending = 0, redeemOpen = false;
+  const order = o => o.id ?? o.created_at;
+  for (const o of [...orders].sort((a, b) => (order(a) < order(b) ? -1 : 1))) {
     if (o.es_prueba) continue;                                            // pedidos de prueba no cuentan
     const counts = Number(o.subtotal ?? o.total) >= MIN_ORDER_FOR_STAMP;   // el descuento del cupon no quita el sello
-    if (o.status === 'pendiente' || o.status === 'revision') { if (counts) pending++; continue; }
+    if (o.status === 'pendiente' || o.status === 'revision') { if (counts) pending++; if (o.redeem) redeemOpen = true; continue; }
     if (o.status !== 'confirmado' && o.status !== 'entregado') continue;   // entregado = confirmado y ya en manos del cliente
     if (o.redeem) stamps = 0;
     if (counts && stamps < STAMPS_FOR_REWARD) stamps++;
   }
-  return { stamps, pending };
+  return { stamps, pending, redeemOpen };
 }
 
 // Descuento del cupon (la base de datos lo vuelve a calcular al guardar el pedido).
@@ -96,9 +128,15 @@ function applyDiscount(subtotal, pct = 0) {
 
 // Cortes de un pedido que no alcanzan con la existencia. stock: { clave: cantidad }
 const fmtNum = n => Number(n).toLocaleString('es-MX', { maximumFractionDigits: 3 });
+// Suma por producto: un pedido puede traer varias piezas (pesos) del mismo corte.
 function shortages(items, stock) {
-  return (Array.isArray(items) ? items : []).filter(it => (stock[it.id] ?? 0) + 1e-9 < Number(it.qty))
-    .map(it => ({ id: it.id, name: it.name, unit: it.unit === 'pz' ? 'pz' : 'kg', need: Number(it.qty), have: stock[it.id] ?? 0 }));
+  const need = {}, info = {};
+  for (const it of Array.isArray(items) ? items : []) {
+    need[it.id] = (need[it.id] || 0) + Number(it.qty);
+    info[it.id] = { name: it.name, unit: it.unit === 'pz' ? 'pz' : 'kg' };
+  }
+  return Object.keys(need).filter(id => (stock[id] ?? 0) + 1e-9 < need[id])
+    .map(id => ({ id, ...info[id], need: Math.round(need[id] * 1000) / 1000, have: stock[id] ?? 0 }));
 }
 const shortageText = s => `Inventario insuficiente: se solicitan ${fmtNum(s.need)} ${s.unit} de ${s.name} y solo hay ${fmtNum(s.have)} ${s.unit} disponibles`;
 
@@ -111,25 +149,26 @@ function stockState(qty, unit, minimo = 0) {
 }
 
 // Mensaje de WhatsApp con todos los datos del pedido.
-// coupon: { code, pct, until } (until = fecha de vencimiento ya escrita)
+// coupon: { code, pct, until } (until = fecha de vencimiento ya escrita). redeem: usa el 10% de su tarjeta completa
+// (no se combina con el cupon).
 function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = null, redeem = false, first = false, code = '' } = {}) {
-  const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} × ${money(l.price)}/${l.unit} = ${money(l.total)}`);
-  const extras = [
-    first && 'Es mi primera compra (sorpresa)',
-    redeem && `Canjeo mi tarjeta de lealtad: ${REWARD}`,
-  ].filter(Boolean);
+  const lines = cartLines(cart).map(l => `• ${l.name} — ${itemLabel(l)}${l.unit === 'pz' ? '' : ` (≈ ${fmtNum(l.qty)} kg)`} × ${money(l.each)} c/u = ${money(l.total)}`);
+  const extras = [first && 'Es mi primera compra (sorpresa)'].filter(Boolean);
   const datos = [
     name && `Nombre: ${name}`,
     phone && `WhatsApp: ${phone}`,
     address && `Entrega: ${address}`,
     `Nota: ${note || 'sin nota'}`,
   ].filter(Boolean);
-  const t = applyDiscount(cartTotal(cart), coupon ? coupon.pct : 0);
-  const totals = coupon
+  const pct = redeem ? REWARD_PCT : coupon ? coupon.pct : 0;
+  const t = applyDiscount(cartTotal(cart), pct);
+  const totals = redeem
+    ? [`Subtotal: ${money(t.subtotal)}`, `Descuento ${REWARD_PCT}% (tarjeta de ${STAMPS_FOR_REWARD} sellos completa): -${money(t.descuento)}`, `*Total estimado: ${money(t.total)}*`]
+    : coupon
     ? [`Subtotal: ${money(t.subtotal)}`, `Descuento ${coupon.pct}% (cupón ${coupon.code}${coupon.until ? `, vence ${coupon.until}` : ''}): -${money(t.descuento)}`, `*Total estimado: ${money(t.total)}*`]
     : [`*Total estimado: ${money(t.total)}*`, 'Cupón: ninguno'];
   return [`*Pedido El Marqués Meat Boutique*${code ? ` #${code}` : ''}`, 'Estado: Enviado, pendiente de confirmación', '', ...lines, '', ...totals, ...extras, '', ...datos, '',
-    '_El peso final y el total definitivo se confirman por WhatsApp._'].join('\n');
+    '_El peso de cada pieza puede variar un poco: el total definitivo se confirma por WhatsApp._'].join('\n');
 }
 
 // Para el panel: recalcula el total con los precios del catalogo (el total lo manda el navegador del cliente).
@@ -138,16 +177,16 @@ function recomputeTotal(items) {
   let sum = 0;
   for (const it of Array.isArray(items) ? items : []) {
     const p = PRODUCTS.find(x => x.id === it.id);
-    const qty = Number(it.qty);
+    const qty = Number(it.qty), piezas = Number(it.piezas), peso = Number(it.peso);
     if (!p || !(qty > 0)) return null;
-    sum += p.price * qty;
+    sum += piezas > 0 ? (peso > 0 ? Math.round(p.price * peso * 100) / 100 : p.price) * piezas : p.price * qty;
   }
   return Math.round(sum * 100) / 100;
 }
 
 // Fila de la tabla productos (Supabase) -> producto de la app. "clave" es el id del carrito y de la foto.
 const productFromRow = r => ({ id: r.clave, dbId: r.idproducto, cat: r.categoria, name: r.nombre, price: Number(r.precio), unit: r.unidad, active: r.activo,
-  stock: r.existencia == null ? undefined : Number(r.existencia) });
+  stock: r.existencia == null ? undefined : Number(r.existencia), pesos: (r.pesos || []).map(Number) });
 
 // Clave para un producto nuevo a partir de su nombre ("Costilla Cargada" -> "costilla-cargada"), sin repetir las existentes.
 function slugify(name, taken = []) {
@@ -186,4 +225,4 @@ function msToMidnight(now = new Date()) {
 
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { stockState, STOCK_LABEL, PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, applyDiscount, shortages, shortageText, fmtNum, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { WELCOME_STAMPS, REWARD_PCT, gramsLabel, cartKey, parseKey, sizesOf, piecePrice, maxPieces, inStock, setPieces, itemLabel, stockState, STOCK_LABEL, PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, clampCart, stampsFromOrders, applyDiscount, shortages, shortageText, fmtNum, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };

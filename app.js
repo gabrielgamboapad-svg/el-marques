@@ -20,11 +20,10 @@ const couponLine = () => (coupon && isCouponValid(coupon)
 let shop = {}, cartNotice = '', guestOrders = [];
 const fmtDay = iso => new Date(iso).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
 const couponText = c => `${c.code} (${c.pct}% de descuento, vence el ${fmtDay(c.expires)})`;
-let user = null, profile = null, orderList = [], stamps = 0, pending = 0, isAdmin = false, ordersSig = '';
+let user = null, profile = null, orderList = [], stamps = 0, pending = 0, redeemOpen = false, isAdmin = false, ordersSig = '';
 
 const $ = s => document.querySelector(s);
 const toast = (msg, ms = 2200) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
-const GIFT = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 19h32v8H8zM10 27h28v15H10zM24 19v23M24 19c-4-7-12-8-11-3 1 3 7 3 11 3zm0 0c4-7 12-8 11-3-1 3-7 3-11 3z"/></svg>';
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>';
 
 // ---------- Navegacion ----------
@@ -47,47 +46,107 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 // ---------- Catalogo ----------
-// Aviso de existencia en la tarjeta: agotado, ya tiene todo lo disponible, o pocas existencias.
-function stockNote(p) {
-  const max = maxQty(p);
-  if (max <= 0) return '<div class="stock-note out">Sin existencia · pronto tendremos más</div>';
-  if (cart[p.id] >= max) return '<div class="stock-note">Ya tienes todo lo disponible por ahora</div>';
-  if (p.stock !== undefined && stockState(max, p.unit) === 'low') return '<div class="stock-note">Pocas existencias</div>';
+// Tarjeta: precio por pieza, pesos que hay, lo que ya lleva y "Ver producto" (ahi elige peso y piezas).
+const priceFrom = p => {
+  const w = sizesOf(p);
+  return p.unit === 'pz' ? `${money(p.price)} por pieza` : w.length ? `Desde ${money(piecePrice(p, w[0]))} la pieza` : `${money(p.price)} el kg`;
+};
+const inCart = p => cartLines(cart).filter(l => l.id === p.id).reduce((n, l) => n + l.piezas, 0);
+const sinPesos = p => p.unit !== 'pz' && !sizesOf(p).length;
+function cardNote(p) {
+  if (sinPesos(p)) return '<div class="stock-note">Pesos de pieza por definir · pregúntanos por WhatsApp</div>';
+  if (!inStock(p)) return '<div class="stock-note out">Sin existencia · pronto tendremos más</div>';
+  if (p.stock !== undefined && stockState(p.stock, p.unit) === 'low') return '<div class="stock-note">Pocas existencias</div>';
   return '';
 }
-const noMoreMsg = p => maxQty(p) <= 0
-  ? `${p.name} está agotado por ahora. ¡Pronto tendremos más!`
-  : `Solo hay ${qtyLabel(maxQty(p), p.unit)} de ${p.name} en existencia. ¡Pronto tendremos más!`;
-// Precio, minimo, disponible y lo que ya lleva (con su precio estimado)
-function cardInfo(p) {
-  const q = cart[p.id] || 0, max = maxQty(p);
-  return `<div class="p-info"><span>Mínimo ${qtyLabel(step(p.unit), p.unit)}</span>`
-    + (p.stock !== undefined && max > 0 ? `<span>Disponible: ${qtyLabel(max, p.unit)}</span>` : '')
-    + (q ? `<span class="est">Llevas ${qtyLabel(q, p.unit)} · ${money(Math.round(p.price * q * 100) / 100)}</span>` : '') + '</div>';
-}
+const noMoreMsg = (p, key) => {
+  const m = maxPieces(cart, key), { peso } = parseKey(key);
+  return m <= 0 ? `${p.name}${peso ? ` de ${gramsLabel(peso)}` : ''} está agotado por ahora. ¡Pronto tendremos más!`
+    : `Solo hay ${piecesLabel(m)}${peso ? ` de ${gramsLabel(peso)}` : ''} de ${p.name}. ¡Pronto tendremos más!`;
+};
 
 function renderCatalog() {
   const list = PRODUCTS.filter(p => p.active !== false);
-  $('#soldOut').hidden = list.some(p => maxQty(p) > 0);
+  $('#soldOut').hidden = list.some(inStock);
   const cats = [...new Set(list.map(p => p.cat))];
-  $('#catalog').innerHTML = cats.map(cat => `<h2>${escapeHtml(cat)}</h2><div class="grid">` + list.filter(p => p.cat === cat).map(p => `
-    <div class="product has-thumb ${maxQty(p) <= 0 ? 'out' : ''}">
-      <div class="thumb">${PHOTOS.includes(p.id) ? `<img src="assets/cortes/${p.id}.jpg" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}${maxQty(p) <= 0 ? '<span class="soldout">Agotado</span>' : ''}</div>
-      <div><div class="name">${escapeHtml(p.name)}</div><div class="price">${money(p.price)} / ${p.unit === 'pz' ? 'pieza' : 'kg'}</div>${cardInfo(p)}${stockNote(p)}</div>
-      ${cart[p.id]
-        ? `<div class="stepper"><button data-q="${p.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(cart[p.id], p.unit)}</output><button data-q="${p.id}" data-d="1" aria-label="Más" ${cart[p.id] >= maxQty(p) ? 'class="at-max"' : ''}>+</button></div>`
-        : maxQty(p) <= 0 ? '<button class="add" disabled>Agotado</button>' : `<button class="add" data-q="${p.id}" data-d="1">Agregar</button>`}
-    </div>`).join('') + '</div>').join('');
+  $('#catalog').innerHTML = cats.map(cat => `<h2>${escapeHtml(cat)}</h2><div class="grid">` + list.filter(p => p.cat === cat).map(p => {
+    const n = inCart(p), out = !inStock(p);
+    return `<div class="product has-thumb ${out ? 'out' : ''}">
+      <div class="thumb">${PHOTOS.includes(p.id) ? `<img src="assets/cortes/${p.id}.jpg" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}${out && !sinPesos(p) ? '<span class="soldout">Agotado</span>' : ''}</div>
+      <div><div class="name">${escapeHtml(p.name)}</div><div class="price">${priceFrom(p)}</div>
+        ${p.unit === 'pz' || sinPesos(p) ? '' : `<div class="p-info"><span>Piezas de ${sizesOf(p).map(gramsLabel).join(', ')} · ${money(p.price)} el kg</span></div>`}
+        ${n ? `<div class="p-info"><span class="est">En tu pedido: ${piecesLabel(n)}</span></div>` : ''}${cardNote(p)}</div>
+      <button class="add" data-view="${p.id}">Ver producto</button>
+    </div>`;
+  }).join('') + '</div>').join('');
 }
+
+// ---------- Ver producto: peso de la pieza y cuantas piezas ----------
+const pdDlg = $('#productDialog');
+let pd = null;                                       // { id, peso, n }
+function openProduct(id) {
+  const p = PRODUCTS.find(x => x.id === id);
+  if (!p) return;
+  const sizes = sizesOf(p);
+  const peso = sizes.find(w => cart[cartKey(id, w)]) ?? sizes.find(w => maxPieces(cart, cartKey(id, w)) > 0) ?? sizes[0] ?? null;
+  pd = { id, peso, n: cart[cartKey(id, peso)] || 1 };
+  renderProduct();
+  if (!pdDlg.open) pdDlg.showModal();
+}
+function renderProduct() {
+  const p = PRODUCTS.find(x => x.id === pd.id), sizes = sizesOf(p), key = cartKey(p.id, pd.peso);
+  const max = sinPesos(p) ? 0 : maxPieces(cart, key), has = cart[key] || 0, each = sinPesos(p) ? 0 : piecePrice(p, pd.peso);
+  pd.n = Math.max(1, Math.min(pd.n, Math.max(1, max)));
+  $('#pdImg').hidden = !PHOTOS.includes(p.id);
+  if (PHOTOS.includes(p.id)) { $('#pdImg').src = `assets/cortes/${p.id}.jpg`; $('#pdImg').alt = p.name; }
+  $('#pdName').textContent = p.name;
+  $('#pdPrice').textContent = p.unit === 'pz' ? `${money(p.price)} por pieza` : `${money(p.price)} el kg · cada pieza cuesta según su peso`;
+  $('#pdSizes').innerHTML = p.unit === 'pz' ? ''
+    : sizes.length ? '<span class="pd-label">Peso de la pieza</span><div class="pd-chips" role="radiogroup" aria-label="Peso de la pieza">' + sizes.map(w => {
+        const m = maxPieces(cart, cartKey(p.id, w)), on = w === pd.peso;
+        return `<button type="button" class="chip ${on ? 'on' : ''}" role="radio" aria-checked="${on}" data-size="${w}" ${m <= 0 ? 'disabled' : ''}>
+          <b>${gramsLabel(w)}</b><span>${money(piecePrice(p, w))}</span>${m <= 0 ? '<small>Agotado</small>' : ''}</button>`;
+      }).join('') + '</div>'
+    : '<p class="pd-avail">Aún no definimos los pesos de pieza de este corte. Pregúntanos por WhatsApp.</p>';
+  $('#pdQty').textContent = pd.n;
+  $('#pdMinus').disabled = pd.n <= 1;
+  $('#pdPlus').disabled = pd.n >= max;
+  $('#pdAvail').textContent = sinPesos(p) ? '' : max <= 0 ? 'Agotado por ahora · ¡pronto tendremos más!'
+    : max === Infinity ? '' : `Disponibles: ${piecesLabel(max)}${pd.peso ? ` de ${gramsLabel(pd.peso)}` : ''}`;
+  $('#pdTotal').innerHTML = max > 0 ? `${piecesLabel(pd.n)}${pd.peso ? ` de ${gramsLabel(pd.peso)} (≈ ${fmtNum(Math.round(pd.n * pd.peso * 1000) / 1000)} kg)` : ''} · <b>${money(Math.round(each * pd.n * 100) / 100)}</b>` : '';
+  $('#pdAdd').disabled = max <= 0;
+  $('#pdAdd').textContent = !user ? 'Crear cuenta para pedir' : has ? 'Actualizar mi pedido' : 'Agregar al pedido';
+  $('#pdRemove').hidden = !has || !user;
+}
+document.addEventListener('click', e => { const v = e.target.closest('[data-view]'); if (v) openProduct(v.dataset.view); });
+pdDlg.addEventListener('click', e => {
+  if (e.target === pdDlg || e.target.closest('[data-close]')) return pdDlg.close();
+  const sz = e.target.closest('[data-size]');
+  if (sz) { pd.peso = Number(sz.dataset.size); pd.n = cart[cartKey(pd.id, pd.peso)] || 1; renderProduct(); }
+});
+$('#pdMinus').addEventListener('click', () => { pd.n--; renderProduct(); });
+$('#pdPlus').addEventListener('click', () => { pd.n++; renderProduct(); });
+$('#pdAdd').addEventListener('click', () => {
+  // Cuenta obligatoria para armar el pedido (la base de datos tambien rechaza pedidos sin cuenta).
+  if (!user) { pdDlg.close(); return openAuth('signup', `Crea tu cuenta para armar tu pedido: te regalamos ${WELCOME_STAMPS} sellos.`); }
+  const p = PRODUCTS.find(x => x.id === pd.id), key = cartKey(pd.id, pd.peso), next = setPieces(cart, key, pd.n);
+  if (next === cart) return toast(noMoreMsg(p, key), 3500);
+  cart = next; cartNotice = ''; store.set('cart', cart);
+  pdDlg.close();
+  toast(`${p.name}: ${itemLabel({ piezas: pd.n, peso: pd.peso })} en tu pedido`);
+  render();
+});
+$('#pdRemove').addEventListener('click', () => {
+  cart = setPieces(cart, cartKey(pd.id, pd.peso), 0); store.set('cart', cart);
+  pdDlg.close(); toast('Quitado de tu pedido'); render();
+});
+// En el carrito: mas o menos piezas del mismo peso
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-q]');
+  const b = e.target.closest('[data-pz]');
   if (!b) return;
-  const wasNew = !cart[b.dataset.q];
-  const next = changeQty(cart, b.dataset.q, +b.dataset.d);
-  if (next === cart) return toast(noMoreMsg(PRODUCTS.find(p => p.id === b.dataset.q)), 3500);
-  cart = next; cartNotice = '';
-  store.set('cart', cart);
-  if (wasNew) toast('Agregado a tu pedido');
+  const key = b.dataset.pz, next = setPieces(cart, key, (cart[key] || 0) + Number(b.dataset.d));
+  if (next === cart) return toast(noMoreMsg(PRODUCTS.find(p => p.id === parseKey(key).id), key), 3500);
+  cart = next; cartNotice = ''; store.set('cart', cart);
   render();
 });
 
@@ -99,33 +158,36 @@ function updatePeek() {
   $('#cartPeek').hidden = hide;
   document.body.classList.toggle('has-peek', !hide);
 }
+// Usa el 10% de su tarjeta completa (no se combina con el cupon del juego)
+const useReward = () => !!user && $('#fRedeem').checked && stamps >= STAMPS_FOR_REWARD && !redeemOpen;
 function renderCart() {
-  const lines = cartLines(cart), c = activeCoupon();
+  const lines = cartLines(cart), redeem = useReward(), c = redeem ? null : activeCoupon();
   $('#cartEmpty').hidden = lines.length > 0;
   $('#checkout').hidden = lines.length === 0;
   $('#stockNotice').hidden = !cartNotice;
   $('#stockNotice').textContent = cartNotice;
   // Urgencia: las existencias no se apartan hasta que confirmamos el pedido.
-  const isLow = l => l.stock !== undefined && stockState(maxQty(l), l.unit) !== 'ok';
+  const isLow = l => l.stock !== undefined && stockState(l.stock, l.unit) !== 'ok';
   const low = lines.filter(isLow);
   $('#hurryNote').hidden = !lines.length;
   $('#hurryNote').innerHTML = low.length
-    ? `<span><b>¡Haz tu pedido pronto!</b> Quedan pocas existencias de ${low.map(l => `${escapeHtml(l.name)} (${qtyLabel(maxQty(l), l.unit)})`).join(', ')} y se pueden agotar.</span>`
+    ? `<span><b>¡Haz tu pedido pronto!</b> Quedan pocas piezas de ${[...new Set(low.map(l => escapeHtml(l.name)))].join(', ')} y se pueden agotar.</span>`
     : '<span><b>Envía tu pedido pronto:</b> otros clientes también están pidiendo y las existencias cambian durante el día.</span>';
   $('#hurryNote').classList.toggle('urgent', low.length > 0);
   $('#cartList').innerHTML = lines.map(l => `
     <div class="product">
-      <div><div class="name">${escapeHtml(l.name)}</div><div class="line-total">${money(l.price)}/${l.unit} × ${qtyLabel(l.qty, l.unit)} = <b>${money(l.total)}</b></div>
-        ${l.stock !== undefined ? `<div class="p-info"><span>Disponible: ${qtyLabel(maxQty(l), l.unit)}</span></div>` : ''}${isLow(l) ? '<div class="stock-note">Pocas existencias</div>' : ''}</div>
-      <div class="stepper"><button data-q="${l.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(l.qty, l.unit)}</output><button data-q="${l.id}" data-d="1" aria-label="Más" ${l.qty >= maxQty(l) ? 'class="at-max"' : ''}>+</button></div>
+      <div><div class="name">${escapeHtml(l.name)}</div><div class="line-total">${itemLabel(l)} · ${money(l.each)} c/u = <b>${money(l.total)}</b></div>
+        ${l.unit === 'pz' ? '' : `<div class="p-info"><span>≈ ${fmtNum(l.qty)} kg · ${money(l.price)} el kg</span></div>`}${isLow(l) ? '<div class="stock-note">Pocas existencias</div>' : ''}
+        <button type="button" class="link-btn" data-view="${l.id}">Cambiar peso</button></div>
+      <div class="stepper"><button data-pz="${l.key}" data-d="-1" aria-label="Una pieza menos">−</button><output>${l.piezas} pz</output><button data-pz="${l.key}" data-d="1" aria-label="Una pieza más" ${l.piezas >= maxPieces(cart, l.key) ? 'class="at-max"' : ''}>+</button></div>
     </div>`).join('');
   const total = cartTotal(cart);
-  const t = applyDiscount(total, c ? c.pct : 0);     // la base de datos vuelve a calcular precios y descuento
+  const t = applyDiscount(total, redeem ? REWARD_PCT : c ? c.pct : 0);     // la base de datos vuelve a calcular precios y descuento
   $('#cartTotal').textContent = money(t.total);
-  $('#subRow').hidden = $('#discRow').hidden = !c;
+  $('#subRow').hidden = $('#discRow').hidden = !redeem && !c;
   $('#cartSubtotal').textContent = money(t.subtotal);
   $('#cartDiscount').textContent = '-' + money(t.descuento);
-  $('#discLabel').textContent = c ? `Descuento ${c.pct}% (cupón ${c.code})` : '';
+  $('#discLabel').textContent = redeem ? `Descuento ${REWARD_PCT}% (tarjeta de ${STAMPS_FOR_REWARD} sellos)` : c ? `Descuento ${c.pct}% (cupón ${c.code})` : '';
   const min = Number(shop.compra_minima) || 0;
   $('#minNote').hidden = !(min > 0 && total < min);
   $('#minNote').textContent = `Compra mínima ${money(min)}: te faltan ${money(Math.max(0, min - total))}.`;
@@ -133,21 +195,26 @@ function renderCart() {
   $('#firstRow').hidden = !user || orderList.length > 0;
   const own = coupon && isCouponValid(coupon) ? coupon : null;
   $('#couponRow').hidden = !own;
-  if (own) $('#couponRow').innerHTML = couponOn
+  if (own) $('#couponRow').innerHTML = redeem
+    ? `Usas el ${REWARD_PCT}% de tu tarjeta en este pedido: tu cupón <b>${own.code}</b> se guarda para otro pedido (no se combinan).`
+    : couponOn
     ? `Cupón <b>${own.code}</b>: ${own.pct}% de descuento aplicado · vence el ${fmtDay(own.expires)}${Number(own.minimo) > 0 ? ` · compra mínima ${money(Number(own.minimo))}` : ''}.
        <button type="button" class="link-btn" data-coupon="off">Guardarlo para otro pedido</button>`
     : `Tienes el cupón <b>${own.code}</b> (${own.pct}%, vence el ${fmtDay(own.expires)}). <button type="button" class="btn gold small-btn" data-coupon="on">Aplicar cupón a mi pedido</button>`;
-  $('#redeemRow').hidden = !user || stamps < STAMPS_FOR_REWARD;
+  $('#redeemRow').hidden = !user || stamps < STAMPS_FOR_REWARD || redeemOpen;
   $('#phoneRow').hidden = userPhone().length === 10;
+  // Sin cuenta no se puede enviar: invitacion a entrar o registrarse
   $('#guestNote').hidden = !!user || !lines.length;
-  $('#guestNote').innerHTML = `<b>Estás pidiendo sin cuenta:</b> ${total >= MIN_ORDER_FOR_STAMP ? 'este pedido <b>no sumará su sello</b>' : 'tus pedidos <b>no suman sellos</b>'} para tu regalo de ${escapeHtml(REWARD)}. Podrás ver el estado de tu pedido en Mis pedidos desde este teléfono.
-    <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta gratis</button><button type="button" data-auth="login">Ya tengo cuenta</button></span>`;
-  const n = lines.length;
+  $('#guestNote').innerHTML = `<b>Entra a tu cuenta para enviar tu pedido.</b> Si aún no tienes, créala gratis: te regalamos ${WELCOME_STAMPS} sellos y cada pedido desde ${money(MIN_ORDER_FOR_STAMP)} suma uno.
+    <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Ya tengo cuenta</button></span>`;
+  $('#sendOrder').hidden = !user;
+  const n = lines.reduce((a, l) => a + l.piezas, 0);
   document.querySelectorAll('[data-badge]').forEach(b => { b.hidden = !n; b.textContent = n; });
   $('#topTotal').textContent = n ? money(t.total) : '';
-  $('#peekText').innerHTML = `${n} ${n === 1 ? 'corte' : 'cortes'} · <b>${money(t.total)}</b>`;
+  $('#peekText').innerHTML = `${piecesLabel(n)} · <b>${money(t.total)}</b>`;
   updatePeek();
 }
+$('#fRedeem').addEventListener('change', render);
 
 const form = ['fName', 'fPhone', 'fAddress', 'fNote'];
 form.forEach(id => { $('#' + id).value = store.get(id, ''); $('#' + id).addEventListener('input', e => { store.set(id, e.target.value); $('#checkoutMsg').textContent = ''; }); });
@@ -168,24 +235,24 @@ let sending = false;
 
 $('#sendOrder').addEventListener('click', async () => {
   const err = checkoutError();
+  if (!user) return openAuth('login', 'Entra a tu cuenta para enviar tu pedido.');
   if (err) { $('#checkoutMsg').textContent = err[1]; return err[0] && $('#' + err[0]).focus(); }
   if (await loadCatalog()) return render();            // la existencia cambio: el aviso queda arriba del carrito
   openReview();
 });
 function openReview() {
-  const lines = cartLines(cart), c = activeCoupon(), t = applyDiscount(cartTotal(cart), c ? c.pct : 0);
+  const lines = cartLines(cart), redeem = useReward(), c = redeem ? null : activeCoupon();
+  const t = applyDiscount(cartTotal(cart), redeem ? REWARD_PCT : c ? c.pct : 0);
   const address = $('#fAddress').value.trim(), note = $('#fNote').value.trim();
-  const redeem = !!user && $('#fRedeem').checked && stamps >= STAMPS_FOR_REWARD;
   const row = (k, v) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`;
-  $('#reviewBody').innerHTML = `<table class="order-detail"><thead><tr><th>Corte</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead><tbody>`
-    + lines.map(l => `<tr><td>${escapeHtml(l.name)}</td><td class="num">${qtyLabel(l.qty, l.unit)}</td><td class="num">${money(l.price)}/${l.unit}</td><td class="num">${money(l.total)}</td></tr>`).join('')
-    + `</tbody><tfoot>${c ? `<tr class="sub"><td colspan="3">Subtotal</td><td class="num">${money(t.subtotal)}</td></tr><tr class="sub"><td colspan="3">Cupón ${escapeHtml(c.code)} (${c.pct}%)</td><td class="num">-${money(t.descuento)}</td></tr>` : ''}
+  const disc = redeem ? `Tarjeta completa (${REWARD_PCT}%)` : c ? `Cupón ${c.code} (${c.pct}%)` : '';
+  $('#reviewBody').innerHTML = `<table class="order-detail"><thead><tr><th>Corte</th><th class="num">Piezas</th><th class="num">c/u</th><th class="num">Importe</th></tr></thead><tbody>`
+    + lines.map(l => `<tr><td>${escapeHtml(l.name)}</td><td class="num">${itemLabel(l)}</td><td class="num">${money(l.each)}</td><td class="num">${money(l.total)}</td></tr>`).join('')
+    + `</tbody><tfoot>${disc ? `<tr class="sub"><td colspan="3">Subtotal</td><td class="num">${money(t.subtotal)}</td></tr><tr class="sub"><td colspan="3">${escapeHtml(disc)}</td><td class="num">-${money(t.descuento)}</td></tr>` : ''}
        <tr><td colspan="3">Total estimado</td><td class="num">${money(t.total)}</td></tr></tfoot></table>
     <dl class="review-data">${row('Nombre', $('#fName').value.trim())}${row('WhatsApp', orderPhone())}${row(/recoj/i.test(address) ? 'Recoger' : 'Entrega', address)}
-      ${row('Nota', note || 'Sin nota')}${row('Cupón', c ? `${c.code} · ${c.pct}% · vence el ${fmtDay(c.expires)}` : 'Ninguno')}${redeem ? row('Regalo', REWARD) : ''}</dl>
-    <p class="muted small">El peso final puede variar un poco al cortar: te confirmamos el total por WhatsApp.</p>
-    ${user ? '' : `<div class="guest-note"><b>Sin cuenta</b> ${cartTotal(cart) >= MIN_ORDER_FOR_STAMP ? '<b>pierdes el sello de este pedido</b>' : 'no juntas sellos'} para tu regalo de ${escapeHtml(REWARD)}.
-      <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta y ganar mi sello</button><button type="button" data-auth="login">Ya tengo cuenta</button></span></div>`}`;
+      ${row('Nota', note || 'Sin nota')}${row('Descuento', redeem ? `${REWARD_PCT}% de tu tarjeta de ${STAMPS_FOR_REWARD} sellos` : c ? `Cupón ${c.code} · ${c.pct}% · vence el ${fmtDay(c.expires)}` : 'Ninguno')}</dl>
+    <p class="muted small">El peso de cada pieza puede variar un poco al cortar: te confirmamos el total por WhatsApp.</p>`;
   $('#reviewOk').checked = false; $('#reviewSend').disabled = true; $('#reviewMsg').textContent = '';
   reviewDlg.showModal();
 }
@@ -208,9 +275,9 @@ function orderCode() {
 
 async function sendOrder() {
   if (sending) return;
-  const btn = $('#reviewSend'), msgEl = $('#reviewMsg'), c = activeCoupon();
-  const redeem = !!user && $('#fRedeem').checked && stamps >= STAMPS_FOR_REWARD;
-  const first = !!user && orderList.length === 0;
+  if (!user) { reviewDlg.close(); return openAuth('login', 'Entra a tu cuenta para enviar tu pedido.'); }
+  const btn = $('#reviewSend'), msgEl = $('#reviewMsg'), redeem = useReward(), c = redeem ? null : activeCoupon();
+  const first = orderList.length === 0;
   const win = window.open('about:blank', '_blank');   // se abre ya (en el clic) para que el navegador no lo bloquee
   sending = true; btn.disabled = true; btn.textContent = 'Enviando…'; msgEl.textContent = '';
   const done = err => {
@@ -221,21 +288,19 @@ async function sendOrder() {
   if (!cartLines(cart).length) { done(); win?.close(); return reviewDlg.close(); }
   const name = $('#fName').value.trim(), phone = orderPhone(), address = $('#fAddress').value.trim(), note = $('#fNote').value.trim();
   const code = orderCode();
-  const items = cartLines(cart).map(({ id, name, qty, unit, price, total }) => ({ id, name, qty, unit, price, total }));
+  const items = cartLines(cart).map(({ id, name, qty, unit, price, each, total, piezas, peso }) => ({ id, name, qty, unit, price, each, total, piezas, peso }));
   // Precios, subtotal, descuento y total los vuelve a calcular la base de datos con el catalogo.
-  const order = { items, subtotal: cartTotal(cart), total: applyDiscount(cartTotal(cart), c ? c.pct : 0).total, coupon: c?.code ?? null,
-    direccion: address.slice(0, 200), nota: note.slice(0, 300) || null, codigo: code };
-  const { error } = user
-    ? await sb.from('orders').insert({ ...order, redeem })
-    : await sb.from('orders').insert({ ...order, guest_name: name, guest_phone: phone });
+  const order = { items, subtotal: cartTotal(cart), total: applyDiscount(cartTotal(cart), redeem ? REWARD_PCT : c ? c.pct : 0).total, coupon: c?.code ?? null,
+    direccion: address.slice(0, 200), nota: note.slice(0, 300) || null, codigo: code, redeem };
+  const { error } = await sb.from('orders').insert(order);
   if (error && !(error.code === '23505' && /codigo/.test(error.message))) {
-    if (/Cupón/.test(error.message)) {             // vencido, usado, de otro cliente o sin el minimo: se quita y revisa el total
+    if (/Cupón/.test(error.message) && !redeem) {     // vencido, usado, de otro cliente o sin el minimo: se quita y revisa el total
       couponOn = false;
       if (!/válido desde/.test(error.message)) coupon = null;
       store.set('coupon', coupon); store.set('couponOn', couponOn); render();
       return done(`${error.message}. Lo quitamos de tu pedido: revisa el total y vuelve a enviar.`);
     }
-    if (error.code === 'P0001') { loadCatalog().then(render); return done(error.message); }   // compra minima, producto no disponible...
+    if (error.code === 'P0001') { loadCatalog().then(render); return done(error.message); }   // compra minima, peso que ya no hay, tarjeta...
     return done(navigator.onLine ? `No pudimos registrar tu pedido: ${error.message}. Intenta de nuevo o escríbenos por WhatsApp.`
       : 'Sin conexión a internet. Revisa tu conexión y vuelve a intentarlo.');
   }
@@ -244,7 +309,6 @@ async function sendOrder() {
     coupon: c ? { code: c.code, pct: c.pct, until: fmtDay(c.expires) } : null });
   if (win) win.location.href = whatsappURL(msg); else location.href = whatsappURL(msg);
   store.set('pendingCode', null);
-  if (!user) { store.set('guestCodes', [code, ...store.get('guestCodes', []).filter(x => x !== code)].slice(0, 30)); store.set('guestPhone', phone); }
   cart = {}; cartNotice = '';
   if (c) { coupon = null; couponOn = false; }
   store.set('cart', cart); store.set('coupon', coupon); store.set('couponOn', couponOn);
@@ -252,7 +316,7 @@ async function sendOrder() {
   done(); reviewDlg.close();
   $('#sentBody').innerHTML = `<p class="done-code">Pedido <b>${code}</b></p>
     <p><span class="state-pill state-pendiente">Enviado, pendiente de confirmación</span></p>
-    <p class="auth-lead">Te confirmamos el peso final y el total por WhatsApp. ${user ? 'Tu sello se suma al confirmarlo.' : 'Guarda tu número de pedido; puedes ver su estado en Mis pedidos desde este teléfono.'}</p>`;
+    <p class="auth-lead">Te confirmamos el peso final y el total por WhatsApp. ${redeem ? `Usaste el ${REWARD_PCT}% de tu tarjeta.` : 'Tu sello se suma cuando lo confirmemos.'}</p>`;
   $('#sentWa').href = whatsappURL(msg);
   if (!sentDlg.open) sentDlg.showModal();
   await loadAccount();
@@ -260,15 +324,17 @@ async function sendOrder() {
 
 // ---------- Lealtad ----------
 function renderLoyalty() {
-  $('#howStamp').textContent = `Cada pedido desde ${money(MIN_ORDER_FOR_STAMP)} suma un sello a tu tarjeta.`;
-  $('#howReward').textContent = `Con ${STAMPS_FOR_REWARD} sellos te llevas: ${REWARD}.`;
-  $('#loyaltyRule').textContent = `Gana un sello en cada pedido desde ${money(MIN_ORDER_FOR_STAMP)}. Al completar ${STAMPS_FOR_REWARD} sellos te llevas un regalo.`;
-  $('#stamps').innerHTML = Array.from({ length: STAMPS_FOR_REWARD }, (_, i) =>
-    i < stamps ? `<div class="stamp on">${STAR}</div>` : `<div class="stamp ${i === STAMPS_FOR_REWARD - 1 ? 'gift' : ''}">${i === STAMPS_FOR_REWARD - 1 ? GIFT : i + 1}</div>`).join('');
-  $('#rewardText').innerHTML = (stamps >= STAMPS_FOR_REWARD
-    ? `<span class="goldtext">¡Tarjeta completa!</span><br>Canjea <b>${REWARD}</b> en tu próximo pedido.`
-    : `Te faltan <b>${STAMPS_FOR_REWARD - stamps}</b> para tu regalo:<br>${REWARD}`)
-    + (pending ? `<span class="pending-note">${pending} ${pending === 1 ? 'sello' : 'sellos'} por confirmar</span>` : '');
+  $('#howStamp').textContent = `Al crear tu cuenta te regalamos ${WELCOME_STAMPS} sellos. Cada pedido confirmado desde ${money(MIN_ORDER_FOR_STAMP)} suma uno.`;
+  $('#howReward').textContent = `Con ${STAMPS_FOR_REWARD} sellos obtienes ${REWARD}. Márcalo al enviar tu pedido.`;
+  $('#loyaltyRule').textContent = `${STAMPS_FOR_REWARD} sellos = ${REWARD}. Empiezas con ${WELCOME_STAMPS} de regalo.`;
+  $('#stamps').innerHTML = Array.from({ length: STAMPS_FOR_REWARD }, (_, i) => i < stamps ? `<div class="stamp on">${STAR}</div>`
+    : `<div class="stamp ${i === STAMPS_FOR_REWARD - 1 ? 'gift' : ''}">${i === STAMPS_FOR_REWARD - 1 ? `<b class="stamp-pct">${REWARD_PCT}%</b>` : i + 1}</div>`).join('');
+  $('#rewardText').innerHTML = (!user
+    ? `<span class="goldtext">Crea tu cuenta</span><br>y empieza con <b>${WELCOME_STAMPS} sellos de regalo</b>.`
+    : stamps >= STAMPS_FOR_REWARD
+    ? `<span class="goldtext">¡Tarjeta completa!</span><br>${redeemOpen ? 'Tu descuento ya va en un pedido por confirmar.' : `Usa tu <b>${REWARD}</b> (márcalo al enviar).`}`
+    : `Te faltan <b>${STAMPS_FOR_REWARD - stamps}</b> para tu<br>${REWARD}`)
+    + (user && pending ? `<span class="pending-note">${pending} ${pending === 1 ? 'sello' : 'sellos'} por confirmar</span>` : '');
   $('#accountRow').innerHTML = user
     ? `Tarjeta de <b>${escapeHtml(profile?.name || user.email)}</b> <button type="button" id="logoutBtn">Cerrar sesión</button>`
     : `<button type="button" data-auth="signup">Crea tu cuenta</button> o <button type="button" data-auth="login">inicia sesión</button> para guardar tus sellos y seguir tus pedidos.`;
@@ -278,7 +344,8 @@ function renderLoyalty() {
 // ---------- Juego: El Termino Perfecto ----------
 // Un intento por dia local. Se guarda { date, won, verdict } para mostrar el resultado al volver.
 let running = false, pos = 0, raf, zone;
-const lastGame = () => { const g = store.get('lastGame', null); return typeof g === 'string' ? { date: g, won: !!coupon } : g; };
+const gameKey = () => `lastGame:${user?.id}`;
+const lastGame = () => store.get(gameKey(), null);
 function untilTomorrow() {
   const ms = msToMidnight(), h = Math.floor(ms / 3600e3), m = Math.ceil((ms % 3600e3) / 60e3);
   return h ? `${h} h ${m} min` : `${m} min`;
@@ -315,6 +382,10 @@ function resetGame() {
   zone = { from: 40 + Math.random() * 12, width: 11 };
   Object.assign($('#zone').style, { left: zone.from + '%', width: zone.width + '%' });
   $('#needle').style.left = '0%';
+  if (!user) {                                       // el juego es solo con cuenta
+    $('#grillBtn').disabled = false; $('#grillLabel').textContent = 'Entrar';
+    return ($('#gameMsg').innerHTML = `<p class="game-hint">Para jugar necesitas tu cuenta. Al crearla te regalamos <b>${WELCOME_STAMPS} sellos</b>.</p>`);
+  }
   $('#grillBtn').disabled = played;
   $('#grillLabel').textContent = played ? 'Mañana' : '¡Asar!';
   if (!running) $('#gameMsg').innerHTML = played ? gameResult(g) : '<p class="game-hint">Tienes <b>1 intento</b> hoy. ¡Suerte!</p>';
@@ -325,6 +396,7 @@ function tick(t) {
   raf = requestAnimationFrame(tick);
 }
 $('#grillBtn').addEventListener('click', async () => {
+  if (!user) return openAuth('signup', 'Crea tu cuenta para jugar El Término Perfecto y ganar 10% de descuento.');
   if (!running) {
     running = true; $('#grillLabel').textContent = '¡Ya!';
     $('#gameMsg').innerHTML = '<p class="game-hint">Toca otra vez cuando la aguja esté en la <b>zona dorada</b>…</p>';
@@ -338,6 +410,11 @@ $('#grillBtn').addEventListener('click', async () => {
     $('#grillBtn').disabled = true;
     $('#gameMsg').innerHTML = '<p class="game-hint">¡Término perfecto! Guardando tu cupón…</p>';
     const { error } = await sb.from('cupones').insert({ codigo: code });
+    if (error?.code === '23505') {                 // ya gano su cupon de hoy con esta cuenta (en otro telefono)
+      store.set(gameKey(), { date: localDay(), won: true, verdict: 'perfecto' });
+      await loadAccount();
+      return ($('#gameMsg').innerHTML = '<p class="game-hint">Ya ganaste tu cupón de hoy con esta cuenta. ¡Vuelve mañana!</p>');
+    }
     if (error) {                                   // sin cupon guardado no se gasta el intento
       $('#grillBtn').disabled = false; $('#grillLabel').textContent = '¡Asar!';
       return ($('#gameMsg').innerHTML = '<p class="game-hint">¡Ganaste! Pero no pudimos guardar tu cupón. Revisa tu conexión y vuelve a intentarlo.</p>');
@@ -347,7 +424,7 @@ $('#grillBtn').addEventListener('click', async () => {
     store.set('coupon', coupon); store.set('couponOn', false);
   }
   const g = { date: localDay(), won, verdict: won ? 'perfecto' : pos < zone.from ? 'crudo' : 'quemado' };
-  store.set('lastGame', g);
+  store.set(gameKey(), g);
   $('#gameMsg').innerHTML = gameResult(g);
   $('#grillBtn').disabled = true; $('#grillLabel').textContent = 'Mañana';
   if (won) toast(`¡Ganaste ${COUPON_PCT}% de descuento! Cupón ${coupon.code}`, 4000);
@@ -360,20 +437,24 @@ function renderPromos() {
   const total = cartTotal(cart);
   const need = Math.max(0, MIN_ORDER_FOR_STAMP - total);
   const left = STAMPS_FOR_REWARD - stamps;
-  const ready = left <= 0;
+  const ready = !!user && left <= 0;
   const sellos = n => `${n} ${n === 1 ? 'sello' : 'sellos'}`;
+  const shown = user ? stamps : WELCOME_STAMPS;        // sin cuenta: los 2 de regalo que le esperan
 
   document.querySelectorAll('[data-js="dots"]').forEach(e => (e.innerHTML = Array.from({ length: STAMPS_FOR_REWARD },
-    (_, i) => `<i class="${i < stamps ? 'on' : i === stamps ? 'next' : ''}"></i>`).join('')));
+    (_, i) => `<i class="${i < shown ? 'on' : i === shown ? 'next' : ''}"></i>`).join('')));
   document.querySelectorAll('[data-js="bar"]').forEach(e => (e.style.width = (ready ? 100 : Math.min(100, (total / MIN_ORDER_FOR_STAMP) * 100)) + '%'));
 
   set('topStamps', user ? `${Math.min(stamps, STAMPS_FOR_REWARD)}/${STAMPS_FOR_REWARD}` : 'Entrar');
-  set('homeTitle', ready ? '¡Tu regalo está listo!' : `Junta ${STAMPS_FOR_REWARD} sellos y gana`);
-  set('homeText', ready ? `Canjea ${REWARD} en tu próximo pedido.` : `${REWARD}. Llevas ${sellos(stamps)}: cada pedido desde ${money(MIN_ORDER_FOR_STAMP)} suma uno.`);
-  set('needTitle', ready ? '¡Tienes un regalo por canjear!' : need ? `Te faltan ${money(need)} para tu sello` : '¡Este pedido gana un sello!');
-  set('needText', ready ? `Márcalo al enviar tu pedido: ${REWARD}.` : `Llevas ${stamps} de ${STAMPS_FOR_REWARD} · Al completar tu tarjeta: ${REWARD}.`);
-  set('lealTitle', ready ? '¡Tarjeta completa!' : `Solo ${sellos(left)} más`);
-  set('lealText', ready ? `Canjea ${REWARD} en tu próximo pedido.` : `y te llevas ${REWARD}. Cada pedido desde ${money(MIN_ORDER_FOR_STAMP)} suma un sello.`);
+  set('homeTitle', ready ? `¡Tu ${REWARD_PCT}% está listo!` : `Junta ${STAMPS_FOR_REWARD} sellos y gana ${REWARD_PCT}%`);
+  set('homeText', !user ? `Crea tu cuenta y te regalamos ${sellos(WELCOME_STAMPS)}. Con ${STAMPS_FOR_REWARD}: ${REWARD}.`
+    : ready ? `Úsalo al enviar tu próximo pedido: ${REWARD}.` : `Llevas ${sellos(stamps)}: cada pedido desde ${money(MIN_ORDER_FOR_STAMP)} suma uno. Con ${STAMPS_FOR_REWARD}: ${REWARD}.`);
+  set('needTitle', !user ? `${sellos(WELCOME_STAMPS)} de regalo al crear tu cuenta` : ready ? `¡Tienes ${REWARD_PCT}% de descuento!` : need ? `Te faltan ${money(need)} para tu sello` : '¡Este pedido gana un sello!');
+  set('needText', !user ? `Cada pedido desde ${money(MIN_ORDER_FOR_STAMP)} suma uno. Con ${STAMPS_FOR_REWARD} sellos: ${REWARD}.`
+    : ready ? 'Márcalo al enviar tu pedido.' : `Llevas ${stamps} de ${STAMPS_FOR_REWARD} · Al completar tu tarjeta: ${REWARD}.`);
+  set('lealTitle', !user ? `${sellos(WELCOME_STAMPS)} de regalo` : ready ? '¡Tarjeta completa!' : `Solo ${sellos(left)} más`);
+  set('lealText', !user ? `al crear tu cuenta. Con ${STAMPS_FOR_REWARD} sellos: ${REWARD}.`
+    : ready ? `Usa tu ${REWARD}.` : `y obtienes ${REWARD}. Cada pedido desde ${money(MIN_ORDER_FOR_STAMP)} suma un sello.`);
 }
 
 // ---------- Cuenta (Supabase Auth) ----------
@@ -381,7 +462,7 @@ const escapeHtml = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 
 // ---------- Catalogo desde Supabase (si falla, se queda la lista de logic.js) ----------
 async function loadCatalog() {
-  const { data, error } = await sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo, existencia').order('idproducto');
+  const { data, error } = await sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo, existencia, pesos').order('idproducto');
   if (error || !data?.length) return false;
   PRODUCTS.splice(0, PRODUCTS.length, ...data.map(productFromRow));
   if (isAdmin) return false;
@@ -398,7 +479,7 @@ async function loadCatalog() {
 // Cupon del cliente con cuenta: el que gano en cualquier telefono, si no se ha usado ni vencido.
 function syncCoupon(rows) {
   const used = new Set(orderList.filter(o => o.coupon && o.status !== 'cancelado').map(o => o.coupon));
-  if (coupon && used.has(coupon.code)) { coupon = null; couponOn = false; }
+  if (coupon && (used.has(coupon.code) || (rows && !rows.some(r => r.codigo === coupon.code)))) { coupon = null; couponOn = false; }   // usado o de otra cuenta
   const mine = (rows || []).filter(c => !used.has(c.codigo) && new Date(c.vence) > new Date()).sort((a, b) => (a.vence < b.vence ? -1 : 1))[0];
   if (!coupon && mine) { coupon = { code: mine.codigo, pct: mine.pct, created: mine.creado, expires: mine.vence, minimo: Number(mine.minimo) || 0 }; couponOn = false; }
   store.set('coupon', coupon); store.set('couponOn', couponOn);
@@ -419,17 +500,18 @@ async function loadAccount() {
     if (profile?.name && !$('#fName').value) { $('#fName').value = profile.name; store.set('fName', profile.name); }
   } else {
     profile = null; orderList = []; isAdmin = false;
+    coupon = null; couponOn = false; store.set('coupon', null);      // el cupon vive en la cuenta: vuelve al entrar
     // Invitado: ve sus pedidos de este telefono con el codigo y su WhatsApp (funcion pedidos_invitado).
     const codes = store.get('guestCodes', []), phone = store.get('guestPhone', '');
     const { data } = codes.length && phone ? await sb.rpc('pedidos_invitado', { p_codigos: codes, p_telefono: phone }) : { data: [] };
     guestOrders = data || [];
   }
   await loadCatalog();
-  ({ stamps, pending } = stampsFromOrders(orderList));
+  ({ stamps, pending, redeemOpen } = user ? stampsFromOrders(orderList) : { stamps: 0, pending: 0, redeemOpen: false });
   if (user && !isAdmin) notifyStatusChanges();
   document.querySelectorAll('[data-admin]').forEach(e => (e.hidden = !isAdmin));
   document.body.classList.toggle('admin-mode', isAdmin);
-  render();
+  render(); if (!running) resetGame();
   const want = isAdmin ? 'admin' : location.hash.slice(1) === 'admin' ? 'inicio' : location.hash.slice(1) || 'inicio';
   if (document.querySelector('.view:not([hidden])')?.id !== want) show(want);   // sin saltar al inicio si ya esta ahi
   else if (want === 'admin') refreshAdmin();
@@ -458,7 +540,7 @@ function showPassword(on) {
   $('#pwEye .eye-off').toggleAttribute('hidden', !on);
 }
 $('#pwEye').addEventListener('click', () => { showPassword(authForm.password.type === 'password'); authForm.password.focus(); });
-function openAuth(mode = 'signup', lead = 'Regístrate para hacer tu pedido y guardar tus sellos.') {
+function openAuth(mode = 'signup', lead = `Crea tu cuenta para pedir, jugar y juntar sellos: te regalamos ${WELCOME_STAMPS}.`) {
   setAuthMode(mode);
   showPassword(false);
   $('#authLead').textContent = lead;
@@ -509,7 +591,7 @@ authForm.addEventListener('submit', async e => {
   // El carrito y los datos de entrega se quedan (estan guardados en el telefono): solo falta enviar.
   const pendingCart = cartLines(cart).length > 0;
   toast((authMode === 'signup' ? `¡Bienvenido, ${name.split(' ')[0]}!` : '¡Hola de nuevo!') +
-    (pendingCart ? ' Tu carrito sigue aquí: envía tu pedido para ganar tu sello ' : authMode === 'signup' ? ' Ya puedes juntar sellos ' : ''), 5000);
+    (pendingCart ? ' Tu carrito sigue aquí: envía tu pedido para ganar tu sello ' : authMode === 'signup' ? ` Te regalamos ${WELCOME_STAMPS} sellos de bienvenida.` : ''), 5000);
   if (pendingCart) location.hash = 'pedido';
 });
 
@@ -597,8 +679,8 @@ function renderAdmin() {
       `<span class="tag ${guest ? '' : 'ok'}">${guest ? 'Invitado (sin cuenta)' : 'Con cuenta'}</span>`,
       `<span class="tag">${stampInfo}</span>`,
       x.redeem && (card.stamps >= STAMPS_FOR_REWARD
-        ? `<span class="tag ok">Canjea regalo · tiene ${card.stamps}/${STAMPS_FOR_REWARD}</span>`
-        : `<span class="tag warn">Pide regalo pero solo tiene ${card.stamps}/${STAMPS_FOR_REWARD} sellos</span>`),
+        ? `<span class="tag ok">Usa el ${REWARD_PCT}% de su tarjeta (${card.stamps}/${STAMPS_FOR_REWARD})</span>`
+        : `<span class="tag warn">Usa el ${REWARD_PCT}% de su tarjeta con ${card.stamps}/${STAMPS_FOR_REWARD} sellos: revisa</span>`),
       x.coupon ? (cup
         ? `<span class="tag ok">Cupón ${escapeHtml(x.coupon)} · -${money(Number(x.descuento))} · vence ${fmtDay(cup.vence)}</span>`
         : `<span class="tag warn">Cupón ${escapeHtml(x.coupon)} sin registro: verifica el descuento</span>`) : '<span class="tag">Sin cupón</span>',
@@ -612,7 +694,7 @@ function renderAdmin() {
         : have + 1e-9 < need ? `<small class="item-stock danger">Existencia: ${fmtNum(have)} ${unit}. No alcanza.</small>`
         : (demand[it.id] || 0) > have + 1e-9 ? `<small class="item-stock warn">Existencia: ${fmtNum(have)} ${unit}. Otros pedidos también lo piden (${fmtNum(demand[it.id])} ${unit} en total).</small>`
         : `<small class="item-stock ok">Existencia: ${fmtNum(have)} ${unit}</small>`;
-      return `<li><span class="item-name">${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(need, unit))}${it.price ? ` × ${money(Number(it.price))}/${unit}` : ''}${info}</span><span>${money(Number(it.total) || 0)}</span></li>`;
+      return `<li><span class="item-name">${escapeHtml(it.name)} — ${escapeHtml(itemLabel(it))}${it.piezas && unit === 'kg' ? ` (≈ ${fmtNum(need)} kg)` : ''}${it.each ? ` × ${money(Number(it.each))} c/u` : it.price ? ` × ${money(Number(it.price))}/${unit}` : ''}${info}</span><span>${money(Number(it.total) || 0)}</span></li>`;
     }).join('');
     const warns = short.length ? `<div class="order-warn danger"><b>No se puede surtir.</b> ${short.map(z => escapeHtml(shortageText(z))).join('<br>')}.<br>Registra una Entrada en Inventario o ponlo en revisión.</div>` : '';
     const act = (to, label, cls = 'ghost', off = false) => `<button class="btn ${cls}" data-set="${to}" data-id="${x.id}" ${off ? 'disabled title="Inventario insuficiente"' : ''}>${label}</button>`;
@@ -641,7 +723,7 @@ function renderAdmin() {
 // Registro de acciones importantes: quien, cuando y que cambio.
 const ACCION = { cambio_estado: 'Cambio de estado', cambio_producto: 'Producto modificado', cambio_ajustes: 'Datos de la tienda',
   marcar_prueba: 'Marcado como prueba', desmarcar_prueba: 'Quitado de prueba', verificado_real: 'Verificado como real' };
-const FIELD = { precio: 'precio', nombre: 'nombre', categoria: 'categoría', unidad: 'unidad', activo: 'activo', minimo: 'mínimo', clave: 'clave',
+const FIELD = { pesos: 'pesos de pieza (kg)', precio: 'precio', nombre: 'nombre', categoria: 'categoría', unidad: 'unidad', activo: 'activo', minimo: 'mínimo', clave: 'clave',
   horarios: 'horarios', zona_entrega: 'zona de entrega', costo_envio: 'costo de envío', compra_minima: 'compra mínima', metodos_pago: 'métodos de pago', tiempo_preparacion: 'tiempo de preparación' };
 const shortVal = v => (v === null || v === undefined || v === '' ? '—' : v === true ? 'sí' : v === false ? 'no' : String(v));
 function auditDetail(a) {
@@ -678,8 +760,10 @@ document.addEventListener('click', async e => {
   if (to === 'confirmado' && order && !held(from)) {
     const short = shortages(order.items, adminData.stock);         // validacion antes de confirmar (la base de datos la repite)
     if (short.length) return toast(shortageText(short[0]), 7000);
-    const low = (Array.isArray(order.items) ? order.items : []).map(it => {
-      const p = adminData.products.find(x => x.clave === it.id), left = p ? Number(p.existencia) - Number(it.qty) : 0;
+    const need = {};                                               // por producto (varias piezas del mismo corte)
+    (Array.isArray(order.items) ? order.items : []).forEach(it => (need[it.id] = (need[it.id] || 0) + Number(it.qty)));
+    const low = Object.entries(need).map(([clave, q]) => {
+      const p = adminData.products.find(x => x.clave === clave), left = p ? Math.round((Number(p.existencia) - q) * 1000) / 1000 : 0;
       return p && stockState(left, p.unidad, p.minimo) !== 'ok' ? `• ${p.nombre}: quedarán ${fmtNum(Math.max(0, left))} ${p.unidad}` : null;
     }).filter(Boolean);
     if (low.length && !confirm(`Inventario bajo: al confirmar el ${n}\n${low.join('\n')}\n\n¿Confirmar de todos modos?`)) return;
@@ -726,7 +810,7 @@ async function loadInventory() {
   // ponytail: sin filtro muestra los ultimos 200; por producto, su historial completo (hasta 2000).
   mq = pid ? mq.eq('idproducto', pid).limit(2000) : mq.limit(200);
   const res = await Promise.all([
-    sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo, existencia, minimo').order('idproducto'),
+    sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo, existencia, minimo, pesos').order('idproducto'),
     sb.from('existencias').select('idproducto, existencia'),
     mq,
     sb.from('profiles').select('id, name'),
@@ -760,10 +844,10 @@ function renderInventory() {
   });
 
   $('#catList').innerHTML = [...new Set(products.map(p => p.categoria))].map(c => `<option value="${escapeHtml(c)}">`).join('');
-  $('#productTable').innerHTML = `<thead><tr><th class="num">ID</th><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Existencia</th><th class="num">Mínimo</th><th>Estado</th><th>Tienda</th><th></th></tr></thead><tbody>` +
+  $('#productTable').innerHTML = `<thead><tr><th class="num">ID</th><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th>Piezas</th><th class="num">Existencia</th><th class="num">Mínimo</th><th>Estado</th><th>Tienda</th><th></th></tr></thead><tbody>` +
     products.map(p => `<tr class="${p.activo ? '' : 'off'}">
       <td class="num">${p.idproducto}</td><td><b>${escapeHtml(p.nombre)}</b></td><td>${escapeHtml(p.categoria)}</td>
-      <td class="num">${money(Number(p.precio))}/${p.unidad}</td><td class="num">${stockCell(p)}</td><td class="num">${minCell(p)}</td><td>${levelTag(p)}</td><td>${stateTag(p)}</td>
+      <td class="num">${money(Number(p.precio))}/${p.unidad}</td><td>${p.unidad === 'pz' ? 'Pieza fija' : (p.pesos || []).length ? p.pesos.map(w => gramsLabel(Number(w))).join(', ') : '<span class="tag warn">Sin pesos: no se vende</span>'}</td><td class="num">${stockCell(p)}</td><td class="num">${minCell(p)}</td><td>${levelTag(p)}</td><td>${stateTag(p)}</td>
       <td class="row-actions"><button type="button" data-edit="${p.idproducto}">Editar</button><button type="button" data-toggle="${p.idproducto}">${p.activo ? 'Suspender' : 'Activar'}</button></td></tr>`).join('') + '</tbody>';
 
   const sel = $('#moveForm').idproducto, keep = sel.value;
@@ -814,24 +898,32 @@ function resetProductForm() {
   $('#productCancel').hidden = true; $('#productMsg').textContent = '';
 }
 $('#productCancel').addEventListener('click', resetProductForm);
+const syncPesos = () => ($('#pesosRow').hidden = productForm.unidad.value === 'pz');
+productForm.unidad.addEventListener('change', syncPesos);
 productForm.addEventListener('submit', async e => {
   e.preventDefault();
   const f = productForm, msg = $('#productMsg');
   const id = f.idproducto.value, nombre = f.nombre.value.trim(), categoria = f.categoria.value.trim(), precio = Number(f.precio.value), unidad = f.unidad.value;
   const minimo = f.minimo.value === '' ? 0 : Number(f.minimo.value);
+  // Pesos de pieza en gramos -> kg (ej. "300, 400, 500")
+  const gramos = unidad === 'pz' ? [] : f.pesos.value.split(/[\s,;]+/).filter(Boolean).map(Number);
+  const pesos = [...new Set(gramos)].sort((a, b) => a - b).map(g => Math.round(g) / 1000);
   msg.className = 'auth-msg';
+  if (gramos.some(g => !(g >= 50 && g <= 10000))) return (msg.textContent = 'Cada peso de pieza va en gramos, entre 50 y 10,000 (ej. 300, 400, 500).');
+  if (pesos.length > 12) return (msg.textContent = 'Máximo 12 pesos de pieza por producto.');
   if (nombre.length < 2) return (msg.textContent = 'Escribe el nombre del producto.');
   if (categoria.length < 2) return (msg.textContent = 'Escribe la categoría.');
   if (f.precio.value === '' || !(precio >= 0)) return (msg.textContent = 'Escribe un precio válido.');
   if (!(minimo >= 0)) return (msg.textContent = 'La existencia mínima no puede ser negativa.');
-  const row = { nombre, categoria, precio, unidad, minimo };
+  const row = { nombre, categoria, precio, unidad, minimo, pesos };
   $('#productSave').disabled = true;
   const { error } = id
     ? await sb.from('productos').update(row).eq('idproducto', id)
     : await sb.from('productos').insert({ ...row, clave: slugify(nombre, inv.products.map(p => p.clave)) });
   $('#productSave').disabled = false;
-  if (error) return (msg.textContent = 'No se pudo guardar el producto. Intenta de nuevo.');
+  if (error) return (msg.textContent = `No se pudo guardar el producto: ${error.message}`);
   toast(id ? `Producto #${id} actualizado` : `"${nombre}" agregado al catálogo`);
+  if (unidad === 'kg' && !pesos.length) toast('Guardado sin pesos de pieza: los clientes aún no lo pueden pedir.', 5000);
   resetProductForm();
   loadInventory();
 });
@@ -961,7 +1053,7 @@ document.addEventListener('click', async e => {
   if (ed) {
     const p = inv.products.find(x => String(x.idproducto) === ed.dataset.edit);
     const f = productForm;
-    f.idproducto.value = p.idproducto; f.nombre.value = p.nombre; f.categoria.value = p.categoria; f.precio.value = Number(p.precio); f.unidad.value = p.unidad; f.minimo.value = Number(p.minimo) || '';
+    f.idproducto.value = p.idproducto; f.nombre.value = p.nombre; f.categoria.value = p.categoria; f.precio.value = Number(p.precio); f.unidad.value = p.unidad; f.minimo.value = Number(p.minimo) || ''; f.pesos.value = (p.pesos || []).map(w => Math.round(Number(w) * 1000)).join(', '); syncPesos();
     $('#productFormTitle').textContent = `Editar producto #${p.idproducto}`;
     $('#productSave').textContent = 'Guardar cambios';
     $('#productCancel').hidden = false; $('#productMsg').textContent = '';
@@ -1006,7 +1098,7 @@ function renderMyOrders() {
     const at = steps.indexOf(o.status === 'revision' ? 'pendiente' : o.status);
     const items = Array.isArray(o.items) ? o.items : [];
     const unit = it => (it.unit === 'pz' ? 'pz' : 'kg');
-    const summary = items.map(it => `${escapeHtml(it.name)} ${qtyLabel(Number(it.qty), unit(it))}`).join(' · ');
+    const summary = items.map(it => `${escapeHtml(it.name)} ${escapeHtml(itemLabel(it))}`).join(' · ');
     const track = o.status === 'cancelado'
       ? `<p class="steps-cancel">Pedido cancelado · ${fmtWhen(o.status_at)}</p>`
       : `<ol class="steps">${steps.map((s, i) => `<li class="${i <= at ? 'done' : ''}${i === at ? ' now' : ''}"><span aria-hidden="true"></span>${STATUS_LABEL[s]}</li>`).join('')}</ol>`;
@@ -1019,7 +1111,7 @@ function renderMyOrders() {
     // Detalle: cortes con cantidad y precio, cupon, regalo, fechas y ayuda por WhatsApp
     const rows = items.map(it => {
       const q = Number(it.qty), t = Number(it.total) || 0;
-      return `<tr><td>${escapeHtml(it.name)}<span class="muted small"> · ${money(Math.round((t / q) * 100) / 100 || 0)}/${unit(it)}</span></td><td class="num">${escapeHtml(qtyLabel(q, unit(it)))}</td><td class="num">${money(t)}</td></tr>`;
+      return `<tr><td>${escapeHtml(it.name)}<span class="muted small"> · ${it.each ? `${money(Number(it.each))} c/u` : `${money(Math.round((t / q) * 100) / 100 || 0)}/${unit(it)}`}</span></td><td class="num">${escapeHtml(itemLabel(it))}</td><td class="num">${money(t)}</td></tr>`;
     }).join('');
     const timeline = [
       `<li><b>Recibido</b><span>${fmtWhen(o.created_at)}</span></li>`,
@@ -1043,7 +1135,7 @@ function renderMyOrders() {
         ${o.es_prueba ? '<p class="detail-tag">Este pedido se marcó como prueba: no cuenta para sellos.</p>' : ''}
         <p class="muted small">El peso final puede variar un poco al cortar; te confirmamos el total por WhatsApp.</p>
         ${o.coupon ? `<p class="detail-tag">Cupón <b>${escapeHtml(o.coupon)}</b>: ${COUPON_PCT}% descontado del total.</p>` : ''}
-        ${o.redeem ? `<p class="detail-tag">Canjeaste tu regalo: <b>${escapeHtml(REWARD)}</b></p>` : ''}
+        ${o.redeem ? `<p class="detail-tag">Usaste el <b>${REWARD_PCT}% de tu tarjeta</b> de ${STAMPS_FOR_REWARD} sellos</p>` : ''}
         ${user && !o.es_prueba && Number(o.subtotal ?? o.total) >= MIN_ORDER_FOR_STAMP && o.status !== 'cancelado' ? `<p class="detail-tag">${o.status === 'pendiente' || o.status === 'revision' ? 'Sumará 1 sello al confirmarse' : 'Sumó 1 sello a tu tarjeta'}</p>` : ''}
         <ul class="timeline">${timeline}</ul>
         <a class="btn ghost help-btn" href="${help}" target="_blank" rel="noopener">¿Dudas con este pedido? Escríbenos</a>

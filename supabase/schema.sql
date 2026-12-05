@@ -322,3 +322,15 @@ alter table public.productos add column minimo numeric(12,3) not null default 0 
 --   (cambio_ajustes / cambio_producto con {campo: {de, a}}).
 -- funciones publicas: pedidos_invitado(codigos[], telefono) (seguimiento sin cuenta, requiere codigo + WhatsApp)
 --   y estado_cupon(codigo).
+
+-- ============ Venta por pieza, 7 sellos y cuenta obligatoria (migraciones piezas_siete_sellos_cuenta_obligatoria,
+--              sellos_por_numero_de_pedido, inventario_suma_por_producto) ============
+-- productos.pesos numeric(6,3)[]: pesos de pieza en kg (max 12, entre 0.05 y 10). Inventario sigue en kg.
+-- orders: ya no hay pedidos de invitado nuevos (se quito la politica y el insert de anon; los viejos se conservan).
+-- preparar_pedido: cada renglon trae piezas (1-50) y peso (uno de productos.pesos); qty = piezas x peso (kg);
+--   cada = round(precio x peso, 2); total = cada x piezas. Productos 'pz': piezas sin peso.
+--   redeem = tarjeta completa: exige private.sellos(user) >= 7, sin otro canje pendiente y sin cupon; descuento 10%.
+-- private.sellos(uid): 2 de regalo (solo antes del primer canje) + pedidos confirmados/entregados >= $500
+--   desde el ultimo canje confirmado (incluido), maximo 7. Ordenado por id de pedido.
+-- cupones: solo authenticated (user_id = auth.uid()), columna dia (CDMX) y unico (user_id, dia): un cupon por dia.
+-- inventario_por_pedido: suma por producto (varias piezas/pesos del mismo corte en un pedido).

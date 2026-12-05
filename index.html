@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261205e">
+<link rel="stylesheet" href="styles.css?v=20261205f">
 </head>
 <body>
 <header class="topbar">
@@ -56,9 +56,9 @@
     <section class="store-info" data-store-info aria-label="Información de la tienda"></section>
 
     <ul class="perks">
-      <li><b>Al peso</b><span>Desde 250 g por corte</span></li>
+      <li><b>Por pieza</b><span>Tú eliges el peso de cada pieza</span></li>
       <li><b>Pedido por WhatsApp</b><span>Te confirmamos peso y entrega</span></li>
-      <li><b>1 sello por compra</b><span>En pedidos desde $500</span></li>
+      <li><b>2 sellos de regalo</b><span>Al crear tu cuenta · 7 sellos = 10%</span></li>
     </ul>
 
     <section class="promo" aria-label="Promoción">
@@ -95,7 +95,7 @@
     <header class="head">
       <h1>Cortes <em>Premium</em></h1>
       <p class="script">El verdadero sabor de una buena parrillada.</p>
-      <p class="muted small">Precio por kilo o por pieza · mínimo 250 g por corte (o 1 pieza).</p>
+      <p class="muted small">Toca <b>Ver producto</b>, elige el peso de la pieza y cuántas piezas quieres.</p>
     </header>
     <section class="promo" aria-label="Promoción">
       <img class="promo-bg" src="assets/cortes/tomahawk.jpg" alt="">
@@ -147,7 +147,7 @@
       <label>Dirección o "recojo en tienda"<input id="fAddress" autocomplete="street-address"></label>
       <label>Nota (grosor, término, etc.)<input id="fNote"></label>
       <div class="coupon" id="firstRow" hidden>Es tu primera compra: ¡te llevas una <b>sorpresa</b>!</div>
-      <label class="check" id="redeemRow" hidden><input type="checkbox" id="fRedeem"> Canjear mi regalo: <b id="rewardName"></b></label>
+      <label class="check" id="redeemRow" hidden><input type="checkbox" id="fRedeem"> Usar mi tarjeta completa: <b id="rewardName"></b></label>
       <div class="coupon" id="couponRow" hidden></div>
       <p class="auth-msg" id="checkoutMsg" role="alert"></p>
       <button class="btn whatsapp block" id="sendOrder">Revisar y enviar pedido</button>
@@ -198,7 +198,7 @@
       <ol class="how">
         <li><b>Pide tus cortes</b><span>Arma tu pedido en la app y envíalo por WhatsApp.</span></li>
         <li><b>Gana tu sello</b><span id="howStamp"></span></li>
-        <li><b>Reclama tu regalo</b><span id="howReward"></span></li>
+        <li><b>Usa tu 10%</b><span id="howReward"></span></li>
       </ol>
     </div>
   </section>
@@ -208,7 +208,7 @@
     <header class="head">
       <h1>El Término <em>Perfecto</em></h1>
       <p class="muted">Toca <b>¡Asar!</b> y luego toca otra vez cuando la aguja esté en la zona dorada (término medio).</p>
-      <p class="game-rule"><span>1 intento por día</span><span>Premio: 10% de descuento</span></p>
+      <p class="game-rule"><span>Con tu cuenta</span><span>1 intento por día</span><span>Premio: 10% de descuento</span></p>
     </header>
     <section class="promo" aria-label="Promoción">
       <img class="promo-bg" src="assets/cortes/cowboy.jpg" alt="">
@@ -279,7 +279,8 @@
         <label>Categoría<input name="categoria" list="catList" maxlength="60" required></label>
         <datalist id="catList"></datalist>
         <label>Precio (MXN)<input name="precio" type="number" min="0" step="0.01" inputmode="decimal" required></label>
-        <label>Se vende por<select name="unidad"><option value="kg">Kilo (kg)</option><option value="pz">Pieza (pz)</option></select></label>
+        <label>Se vende por<select name="unidad"><option value="kg">Pieza con peso (precio por kg, inventario en kg)</option><option value="pz">Pieza fija sin peso (ej. sazonador)</option></select></label>
+        <label id="pesosRow">Pesos de pieza en gramos (separados por coma)<input name="pesos" maxlength="80" placeholder="Ej. 300, 400, 500" inputmode="numeric"></label>
         <label>Existencia mínima<input name="minimo" type="number" min="0" step="any" inputmode="decimal" placeholder="Ej. 2"></label>
         <p class="auth-msg" id="productMsg" role="alert"></p>
         <div class="form-actions">
@@ -396,6 +397,24 @@
   </div>
 </dialog>
 
+<!-- Ver producto: peso de la pieza y cuántas piezas -->
+<dialog class="auth product-dlg" id="productDialog" aria-labelledby="pdName">
+  <div class="pd">
+    <button type="button" class="auth-x" data-close aria-label="Cerrar">×</button>
+    <img id="pdImg" alt="">
+    <h2 class="auth-title" id="pdName"></h2>
+    <p class="muted" id="pdPrice"></p>
+    <div id="pdSizes"></div>
+    <span class="pd-label">¿Cuántas piezas?</span>
+    <div class="pd-qty"><button type="button" id="pdMinus" aria-label="Una pieza menos">−</button><output id="pdQty" aria-live="polite">1</output><button type="button" id="pdPlus" aria-label="Una pieza más">+</button></div>
+    <p class="pd-avail" id="pdAvail"></p>
+    <p class="pd-total" id="pdTotal"></p>
+    <button type="button" class="btn gold block" id="pdAdd">Agregar al pedido</button>
+    <button type="button" class="link-btn" id="pdRemove" hidden>Quitar de mi pedido</button>
+    <p class="muted small">El peso de cada pieza puede variar un poco al cortar; te confirmamos el total por WhatsApp.</p>
+  </div>
+</dialog>
+
 <!-- Menú lateral: cuenta, navegación y Mis pedidos (seguimiento) -->
 <dialog class="drawer" id="menuDialog" aria-label="Menú">
   <div class="drawer-in">
@@ -420,7 +439,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="logic.js?v=20261205e"></script>
-<script src="app.js?v=20261205e"></script>
+<script src="logic.js?v=20261205f"></script>
+<script src="app.js?v=20261205f"></script>
 </body>
 </html>

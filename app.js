@@ -70,14 +70,6 @@ document.addEventListener('click', e => {
   render();
 });
 
-function renderWeek() {
-  $('#weekList').innerHTML = FEATURED.map(id => PRODUCTS.find(p => p.id === id)).filter(p => p && p.active !== false).map(p => `
-    <li><button data-q="${p.id}" data-d="1" aria-label="Agregar 250 g de ${escapeHtml(p.name)}">
-      <span class="n">${escapeHtml(p.name)}</span>
-      <span class="p ${maxQty(p) <= 0 ? 'out' : cart[p.id] ? 'in' : ''}">${maxQty(p) <= 0 ? 'Agotado · pronto habrá' : cart[p.id] ? '✓ ' + qtyLabel(cart[p.id], p.unit) + ' · +250 g' : money(p.price) + '/kg  ＋'}</span>
-    </button></li>`).join('') + '<li class="more"><button data-go="cortes">y más…</button></li>';
-}
-
 // ---------- Pedido ----------
 function renderCart() {
   const lines = cartLines(cart);
@@ -628,6 +620,6 @@ document.addEventListener('click', async e => {
   }
 });
 
-function render() { renderPromos(); renderWeek(); renderCatalog(); renderCart(); renderLoyalty(); }
+function render() { renderPromos(); renderCatalog(); renderCart(); renderLoyalty(); }
 render(); resetGame();
 show(location.hash.slice(1) || 'inicio');

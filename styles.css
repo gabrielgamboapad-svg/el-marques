@@ -106,7 +106,6 @@ h2::after { background: linear-gradient(90deg, var(--gold), transparent); }
 .stepper .at-max { opacity: .35; }
 .stock-note { margin-top: 4px; font-size: 12px; color: var(--gold); }
 .stock-note.out { color: #ffb27a; }
-#weekList .p.out { color: #ffb27a; }
 @media (min-width: 900px) { .grid .thumb .soldout { font-size: 15px; padding: 6px 16px; } }
 
 /* Aviso de urgencia en el carrito */
@@ -232,15 +231,6 @@ label.check input { accent-color: var(--gold); width: 18px; height: 18px; }
 h2.display { display: block; margin: 0; font: 700 36px/1.05 var(--caps); letter-spacing: .03em; background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 h2.display::before, h2.display::after { content: none; }
 
-.feature { display: grid; grid-template-columns: 1.15fr 1fr; align-items: center; gap: 12px; }
-.feature img { border-radius: 12px; aspect-ratio: 4 / 5; object-fit: cover; height: 100%; box-shadow: 0 18px 40px -18px rgba(255,120,30,.5); }
-#weekList { list-style: none; padding: 0 0 0 12px; border-left: 1px solid var(--gold); display: grid; gap: 4px; }
-#weekList button { width: 100%; display: grid; text-align: left; padding: 3px 0; }
-#weekList .n { font: italic 600 21px/1.1 var(--serif); color: #f3ead8; }
-#weekList .n::before { content: '•'; color: var(--gold); margin-right: 6px; font-style: normal; }
-#weekList .p { font-size: 12px; color: var(--gold); padding-left: 14px; }
-#weekList .in { color: var(--ember); }
-#weekList .more { font: italic 600 19px var(--serif); color: var(--gold); padding: 2px 0 0 14px; }
 
 .cta-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .parrillada { font: italic 500 20px/1 var(--serif); }
@@ -261,14 +251,6 @@ h2.display::before, h2.display::after { content: none; }
 
 .wa-line { display: flex; justify-content: center; align-items: center; gap: 10px; color: #fff; text-decoration: none; font: 600 30px var(--serif); letter-spacing: .04em; padding: 4px 0 8px; }
 .wa-line svg { width: 30px; fill: none; stroke: #fff; stroke-width: 1.5; }
-
-/* "Esta semana" en celular: foto del flyer en lugar de la foto recortada + lista */
-.feature-flyer { display: none; width: 100%; padding: 0; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 18px 40px -18px rgba(255,120,30,.5); }
-.feature-flyer img { width: 100%; height: auto; }
-@media (max-width: 599px) {
-  .feature { display: none; }
-  .feature-flyer { display: block; }
-}
 
 /* Barra inferior */
 .tabs {
@@ -546,12 +528,6 @@ select option { background: #141316; }
   .perks li { grid-template-columns: auto 1fr; text-align: left; padding: 18px 22px; column-gap: 0; }
   .perks b { font-size: 16px; grid-column: 1 / -1; } .perks span { font-size: 14px; grid-column: 1 / -1; }
 
-  .feature { grid-template-columns: 1.3fr 1fr; gap: 48px; }
-  .feature img { aspect-ratio: 16 / 11; }
-  #weekList { padding-left: 32px; gap: 12px; }
-  #weekList .n { font-size: 30px; }
-  #weekList .p { font-size: 14px; padding-left: 18px; }
-  #weekList .more { font-size: 26px; }
 
   .home-hero .cta-row { grid-column: 1 / -1; order: 1; } /* en compu: banda a todo lo ancho bajo la portada */
   .cta-row { padding: 28px 40px; border-radius: 20px; border: 1px solid var(--line); background: linear-gradient(100deg, rgba(255,110,20,.12), transparent 55%), var(--surface); }

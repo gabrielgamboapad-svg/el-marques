@@ -27,7 +27,6 @@ assert.ok(msg.includes('Arrachera — 1 kg = $279') && msg.includes('Nombre: Ana
 assert.ok(!msg.includes('Cupón') && msg.startsWith('*Pedido El Marqués Meat Boutique*\n\n•'), 'sin campos vacios, con separadores');
 assert.ok(L.orderMessage({ arrachera: 1 }, { first: true }).includes('primera compra'));
 assert.ok(!msg.includes('primera compra'));
-assert.ok(L.FEATURED.every(id => L.PRODUCTS.some(p => p.id === id)), 'destacados existen en catalogo');
 assert.ok(L.PHOTOS.every(id => require('fs').existsSync(`assets/cortes/${id}.jpg`)), 'cada id en PHOTOS tiene su archivo');
 assert.ok(L.orderMessage({ arrachera: 1 }, { code: 42 }).startsWith('*Pedido El Marqués Meat Boutique* #42\n'), 'numero de pedido en el mensaje');
 assert.strictEqual(L.recomputeTotal([{ id: 'ribeye', qty: 0.5 }, { id: 'sazonador', qty: 1 }]), 349 * 0.5 + 59);

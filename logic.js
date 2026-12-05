@@ -10,7 +10,6 @@ const COUPON_PCT = 10;                     // % de descuento del cupon del juego
 const COUPON_DAYS = 7;                     // dias de vigencia del cupon
 // Cortes con foto en assets/cortes/<id>.jpg (800x600). Al agregar una foto, sumar su id aqui.
 const PHOTOS = ['ribeye', 'arrachera', 'chistorra', 'chorizo-ar', 'chorizo-es', 'aguja', 'newyork', 'tbone', 'sirloin', 'picana', 'cowboy', 'tomahawk', 'mollejas', 'sazonador', 'asado-tira'];
-const FEATURED = ['ribeye', 'newyork', 'tbone', 'tomahawk', 'picana', 'arrachera']; // "Esta semana" en inicio
 
 const PRODUCTS = [
   { id: 'arrachera',  cat: 'Arrachera y Embutidos', name: 'Arrachera',         price: 279, unit: 'kg' },
@@ -156,4 +155,4 @@ function msToMidnight(now = new Date()) {
 
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };

@@ -106,8 +106,8 @@ const shortageText = s => `Inventario insuficiente: se solicitan ${fmtNum(s.need
 function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = null, redeem = false, first = false, code = '' } = {}) {
   const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} = ${money(l.total)}`);
   const extras = [
-    first && '🎁 Es mi primera compra (sorpresa)',
-    redeem && `🎁 Canjeo mi tarjeta de lealtad: ${REWARD}`,
+    first && 'Es mi primera compra (sorpresa)',
+    redeem && `Canjeo mi tarjeta de lealtad: ${REWARD}`,
     name && `Nombre: ${name}`,
     phone && `WhatsApp: ${phone}`,
     address && `Entrega: ${address}`,

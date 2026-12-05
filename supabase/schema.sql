@@ -297,3 +297,8 @@ alter table public.productos add column minimo numeric(12,3) not null default 0 
 --   desmarcar_prueba -> detalle.inventario_descontado = [{producto, cantidad, unidad}]
 --   verificado_real  -> el admin quito el aviso "por verificar" (el pedido no cambia de estado)
 -- Solo un admin puede cambiar es_prueba / posible_prueba (RLS "admin cambia estado"; clientes: 0 filas, sin cuenta: sin permiso).
+
+-- ============ Limpieza (migracion limpieza_pedidos_de_prueba) ============
+-- Respaldo en private.respaldo_orders_20261205 (4 pedidos) y private.respaldo_movimientos_20261205 (6 movimientos);
+-- luego se borraron todos los pedidos y movimientos de prueba, existencias en 0 y numeracion desde 1.
+-- La seccion "Pruebas" se quito del Panel; las columnas es_prueba / posible_prueba y la tabla auditoria siguen disponibles.

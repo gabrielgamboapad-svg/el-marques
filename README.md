@@ -23,7 +23,6 @@ insert into public.admins (user_id) select id from auth.users where email = 'cor
 ## Pedidos de prueba y revisión
 - Estados: **Pendiente → (En revisión) → Confirmado → Entregado**, o Cancelado.
 - No deja **confirmar** si no alcanza el inventario (aviso en la tarjeta y botón bloqueado; la base de datos también lo impide).
-- **Pruebas** (sección aparte del Panel, solo admin): verificar pedidos hechos durante las pruebas, marcar o desmarcar pedidos de prueba y ver el **registro de acciones** (quién, cuándo y cuánto inventario se movió). Si el pedido ya tenía carne apartada se pide una **confirmación adicional** antes de mover inventario. Un pedido de prueba no cuenta en sellos ni inventario; nada se borra.
 - La vista de Pedidos (confirmar/entregar) no tiene opciones de prueba y avisa si hay productos con existencia 0.
 
 ## Inventario (Panel → Productos / Inventario)

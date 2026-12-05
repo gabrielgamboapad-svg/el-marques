@@ -235,13 +235,6 @@ details[open].my-order { border-color: var(--gold); }
 .order-total { display: grid; gap: 2px; }
 .order-card .link-btn { justify-self: start; font-size: 13px; }
 
-/* Panel: seccion Pruebas */
-.test-list { display: grid; gap: 12px; }
-@media (min-width: 900px) { .test-list { grid-template-columns: repeat(2, 1fr); } }
-.test-card { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--r); border: 1px dashed var(--line); background: var(--surface); }
-.test-card header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.test-card header b { font: 700 18px var(--caps); color: var(--gold); }
-.test-mark { max-width: 640px; }
 .stock-alert .link-btn { padding: 0; font-size: inherit; }
 
 /* Inventario: alerta, historial y marcas */
@@ -251,6 +244,18 @@ details[open].my-order { border-color: var(--gold); }
 .data-table tr.marked td { opacity: .55; text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
 .data-table tr.marked td:last-child { opacity: 1; text-decoration: none; }
 .mark-select { padding: 6px 8px; font-size: 12px; border-radius: 8px; }
+
+/* Existencia de cada corte en el panel (linea propia, no etiqueta) */
+.item-name { display: grid; gap: 2px; }
+.item-stock { font-size: 12px; line-height: 1.35; }
+.item-stock.ok { color: var(--wa); }
+.item-stock.warn { color: #ffd28a; }
+.item-stock.danger { color: #ff9b85; }
+.tag { display: inline-block; }
+/* Listas que antes llevaban iconos: punto dorado */
+.ticket-terms li { position: relative; padding-left: 14px; }
+.ticket-terms li::before { content: ''; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+.stamp.gift svg { width: 46%; fill: none; stroke: var(--ember); stroke-width: 2.6; stroke-linejoin: round; }
 
 /* Pedido */
 #checkout { display: grid; gap: 12px; }
@@ -524,7 +529,7 @@ h2.display::before, h2.display::after { content: none; }
 @media (min-width: 900px) { .admin-list { grid-template-columns: repeat(2, 1fr); gap: 20px; } }
 
 /* Panel: secciones, formularios y tablas de inventario */
-.admin-sections { grid-template-columns: repeat(4, 1fr); max-width: 640px; }
+.admin-sections { grid-template-columns: repeat(3, 1fr); max-width: 520px; }
 [data-panel] { display: grid; gap: 16px; }
 [data-panel][hidden] { display: none; }
 .admin-form { display: grid; gap: 12px; padding: 18px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); }

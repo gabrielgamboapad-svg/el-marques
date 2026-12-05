@@ -405,7 +405,7 @@ select option { background: #141316; }
 .qty-out { color: #ffb27a; }
 @media (min-width: 900px) {
   #productForm { grid-template-columns: 2fr 2fr 1fr 1fr; align-items: end; }
-  #moveForm { grid-template-columns: 2fr 1fr 1fr 2fr; align-items: end; }
+  #moveForm { grid-template-columns: 2fr 1fr 1fr 1fr 2fr; align-items: end; }
   .admin-form h3, .admin-form .auth-msg, .admin-form .form-actions { grid-column: 1 / -1; }
 }
 

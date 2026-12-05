@@ -19,7 +19,7 @@ insert into public.admins (user_id) select id from auth.users where email = 'cor
 
 ## Inventario (Panel → Productos / Inventario)
 - **Productos** (tabla `productos`): agregar, editar, activar o suspender. Un producto suspendido no aparece en la tienda pero conserva su historial. La tienda carga el catálogo desde aquí.
-- **Movimientos** (tabla `movimientos`: `idproducto`, `tipodemovimiento` = Entrada/Salida, `cantidad`). La existencia inicial se registra como una Entrada. No se puede sacar más de lo que hay.
+- **Movimientos** (tabla `movimientos`: `idproducto`, `tipodemovimiento` = Entrada/Salida, `cantidad`). La cantidad se captura en kilos o gramos (se guarda en kg); piezas para productos por pieza. La existencia inicial se registra como una Entrada. No se puede sacar más de lo que hay.
 - **Pedidos e inventario:** al **confirmar** un pedido se registra una Salida por cada corte (nota "Pedido #id"); si no alcanza la existencia, no deja confirmar. Si un pedido confirmado se cancela o regresa a pendiente, se devuelve con una Entrada.
 - **En la tienda:** sin existencia el corte sale **Agotado**; no se puede pedir más de lo que hay (avisa "Solo hay 500 g… ¡Pronto tendremos más!"), y con poca existencia muestra "¡Quedan 1.5 kg!". Si la existencia baja mientras el cliente arma su pedido, se ajusta al enviarlo.
 - **Existencias actuales** (vista `existencias`):

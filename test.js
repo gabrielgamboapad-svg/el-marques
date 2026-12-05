@@ -55,6 +55,12 @@ assert.deepStrictEqual(L.changeQty(c2, 'ribeye', -1), { ribeye: 0.25 }, 'quitar 
 assert.deepStrictEqual(L.clampCart({ ribeye: 1, sazonador: 2, arrachera: 1, nope: 1 }), { cart: { ribeye: 0.5, arrachera: 1 }, changed: ['Rib Eye', 'Sazonador'] });
 L.PRODUCTS.splice(0, L.PRODUCTS.length, ...saved);
 
+assert.strictEqual(L.toKg(500, 'g'), 0.5);
+assert.strictEqual(L.toKg(1250, 'g'), 1.25);
+assert.strictEqual(L.toKg(2.5, 'kg'), 2.5);
+assert.strictEqual(L.toKg(3, 'pz'), 3);
+assert.strictEqual(L.toKg(0.4, 'g'), 0, 'menos de 1 g no cuenta');
+assert.strictEqual(L.toKg('', 'kg'), 0);
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
 
 console.log('ok');

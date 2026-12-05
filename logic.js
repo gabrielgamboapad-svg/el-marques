@@ -125,6 +125,14 @@ function slugify(name, taken = []) {
   return clave;
 }
 
+// Inventario: la base de datos guarda kilos (o piezas). Convierte lo que se capturo en gramos o kilos.
+// Redondea a 3 decimales (1 g). Devuelve 0 si la cantidad no es valida.
+function toKg(value, medida) {
+  const n = Number(value);
+  if (!(n > 0)) return 0;
+  return Math.round((medida === 'g' ? n / 1000 : n) * 1000) / 1000;
+}
+
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PRODUCTS, FEATURED, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };

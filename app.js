@@ -447,6 +447,7 @@ function renderInventory() {
   sel.innerHTML = '<option value="">Elige un producto…</option>' + products.map(p =>
     `<option value="${p.idproducto}">${p.idproducto} · ${escapeHtml(p.nombre)} (${p.unidad})${p.activo ? '' : ' — suspendido'}</option>`).join('');
   sel.value = keep;
+  syncMedida();
 
   $('#stockTable').innerHTML = `<thead><tr><th class="num">idproducto</th><th>Producto</th><th class="num">Existencia</th><th>Estado</th></tr></thead><tbody>` +
     products.map(p => `<tr class="${p.activo ? '' : 'off'}"><td class="num">${p.idproducto}</td><td>${escapeHtml(p.nombre)}</td><td class="num">${stockCell(p)}</td><td>${stateTag(p)}</td></tr>`).join('') + '</tbody>';
@@ -488,14 +489,27 @@ productForm.addEventListener('submit', async e => {
 });
 
 const moveForm = $('#moveForm');
+function syncMedida() {
+  const p = inv.products.find(x => String(x.idproducto) === moveForm.idproducto.value);
+  const sel = moveForm.medida, keep = sel.value;
+  sel.innerHTML = p?.unidad === 'pz'
+    ? '<option value="pz">Piezas (pz)</option>'
+    : '<option value="kg">Kilos (kg)</option><option value="g">Gramos (g)</option>';
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  moveForm.cantidad.placeholder = sel.value === 'g' ? 'Ej. 500' : sel.value === 'pz' ? 'Ej. 10' : 'Ej. 2.5';
+}
+moveForm.idproducto.addEventListener('change', syncMedida);
+moveForm.medida.addEventListener('change', syncMedida);
 moveForm.addEventListener('submit', async e => {
   e.preventDefault();
   const f = moveForm, msg = $('#moveMsg');
   const p = inv.products.find(x => String(x.idproducto) === f.idproducto.value);
-  const cantidad = Number(f.cantidad.value), tipo = f.tipodemovimiento.value;
+  const medida = f.medida.value, tipo = f.tipodemovimiento.value;
+  const cantidad = toKg(f.cantidad.value, medida);     // la base de datos guarda kilos (o piezas)
+  const asTyped = `${Number(f.cantidad.value).toLocaleString('es-MX')} ${medida}`;
   msg.className = 'auth-msg';
   if (!p) return (msg.textContent = 'Elige un producto.');
-  if (!(cantidad > 0)) return (msg.textContent = 'Escribe una cantidad mayor a 0.');
+  if (!(cantidad > 0)) return (msg.textContent = medida === 'g' ? 'Escribe al menos 1 gramo.' : 'Escribe una cantidad mayor a 0.');
   if (p.unidad === 'pz' && !Number.isInteger(cantidad)) return (msg.textContent = 'Las piezas van en números enteros.');
   $('#moveSave').disabled = true;
   const { error } = await sb.from('movimientos').insert({ idproducto: p.idproducto, tipodemovimiento: tipo, cantidad, nota: f.nota.value.trim() || null });
@@ -503,7 +517,7 @@ moveForm.addEventListener('submit', async e => {
   if (error) return (msg.textContent = /insuficiente/i.test(error.message)
     ? `No alcanza: de ${p.nombre} hay ${fmtQty(inv.stock[p.idproducto] || 0, p.unidad)} ${p.unidad}.`
     : 'No se pudo registrar el movimiento. Intenta de nuevo.');
-  toast(`${tipo} de ${fmtQty(cantidad, p.unidad)} ${p.unidad} de ${p.nombre} registrada`);
+  toast(`${tipo} de ${asTyped}${medida === 'g' ? ` (${fmtQty(cantidad, 'kg')} kg)` : ''} de ${p.nombre} registrada`, 3500);
   f.cantidad.value = ''; f.nota.value = '';
   loadInventory();
 });

@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261205c">
+<link rel="stylesheet" href="styles.css?v=20261205e">
 </head>
 <body>
 <header class="topbar">
@@ -53,6 +53,8 @@
       </div>
     </div>
 
+    <section class="store-info" data-store-info aria-label="Información de la tienda"></section>
+
     <ul class="perks">
       <li><b>Al peso</b><span>Desde 250 g por corte</span></li>
       <li><b>Pedido por WhatsApp</b><span>Te confirmamos peso y entrega</span></li>
@@ -93,7 +95,7 @@
     <header class="head">
       <h1>Cortes <em>Premium</em></h1>
       <p class="script">El verdadero sabor de una buena parrillada.</p>
-      <p class="muted small">Precio por kg · pide desde 250 g.</p>
+      <p class="muted small">Precio por kilo o por pieza · mínimo 250 g por corte (o 1 pieza).</p>
     </header>
     <section class="promo" aria-label="Promoción">
       <img class="promo-bg" src="assets/cortes/tomahawk.jpg" alt="">
@@ -106,13 +108,20 @@
         <div class="promo-bar"><span data-js="bar"></span></div>
       </div>
     </section>
+    <div class="sold-out-box" id="soldOut" hidden>
+      <strong>Por hoy se nos terminaron los cortes</strong>
+      <p>Estamos preparando más. Escríbenos por WhatsApp y te avisamos en cuanto lleguen o te apartamos para tu próxima parrillada.</p>
+      <a class="btn whatsapp" href="https://wa.me/525574580721?text=Hola%2C%20%C2%BFcu%C3%A1ndo%20vuelven%20a%20tener%20cortes%3F" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>
+    </div>
     <div id="catalog"></div>
-    <div class="cart-peek" id="cartPeek" hidden><span id="peekText"></span><button class="btn gold" data-go="pedido">Ver pedido</button></div>
   </section>
 
   <!-- CARRITO -->
   <section class="view" id="pedido" hidden>
-    <header class="head"><h1>Tu <em>pedido</em></h1></header>
+    <header class="head"><h1>Tu <em>pedido</em></h1>
+      <ol class="buy-steps" aria-label="Pasos de compra"><li class="done">Cortes</li><li class="now">Carrito</li><li>Datos</li><li>Revisión</li><li>WhatsApp</li></ol>
+    </header>
+    <div class="stock-alert" id="stockNotice" role="alert" hidden></div>
     <section class="promo" aria-label="Promoción">
       <img class="promo-bg" src="assets/cortes/ribeye.jpg" alt="">
       <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -131,6 +140,7 @@
       <div class="sub-row" id="subRow" hidden><span>Subtotal</span><span id="cartSubtotal"></span></div>
       <div class="sub-row disc" id="discRow" hidden><span id="discLabel"></span><span id="cartDiscount"></span></div>
       <div class="total-row"><span>Total estimado</span><strong id="cartTotal"></strong></div>
+      <p class="min-note" id="minNote" hidden></p>
       <p class="muted small">El peso final puede variar ligeramente al cortar. Te confirmamos por WhatsApp.</p>
       <label>Nombre<input id="fName" autocomplete="name" maxlength="80"></label>
       <label id="phoneRow">WhatsApp (10 dígitos)<input id="fPhone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national"></label>
@@ -140,7 +150,7 @@
       <label class="check" id="redeemRow" hidden><input type="checkbox" id="fRedeem"> Canjear mi regalo: <b id="rewardName"></b></label>
       <div class="coupon" id="couponRow" hidden></div>
       <p class="auth-msg" id="checkoutMsg" role="alert"></p>
-      <button class="btn whatsapp block" id="sendOrder">Enviar pedido por WhatsApp</button>
+      <button class="btn whatsapp block" id="sendOrder">Revisar y enviar pedido</button>
       <div class="guest-note" id="guestNote" hidden></div>
     </div>
     </div>
@@ -148,6 +158,7 @@
       <p>Tu carrito está vacío.</p>
       <button class="btn gold" data-go="cortes">Ver cortes</button>
     </div>
+    <section class="store-info" data-store-info aria-label="Información de la tienda"></section>
   </section>
 
   <!-- MIS PEDIDOS (seguimiento) -->
@@ -166,6 +177,7 @@
       <p class="muted" id="loyaltyRule"></p>
       <p class="account-row" id="accountRow"></p>
     </header>
+    <div id="loyaltyCoupon"></div>
     <section class="promo" aria-label="Promoción">
       <img class="promo-bg" src="assets/cortes/picana.jpg" alt="">
       <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -205,15 +217,16 @@
       <div class="promo-body">
         <span class="eyebrow">Juego del día</span>
         <strong class="promo-title">Gana 10% de descuento</strong>
-        <p class="promo-text">Detén la parrilla en el término medio. Si ganas, el cupón se agrega solo a tu próximo pedido.</p>
+        <p class="promo-text">Detén la parrilla en el término medio. Si ganas, toca «Aplicar cupón a mi pedido» y se descuenta del total.</p>
         
       </div>
     </section>
     <div class="game">
       <div class="meter">
         <span>Crudo</span><span>Medio</span><span>Quemado</span>
-        <div class="track"><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
+        <div class="track"><div class="zone" id="zone"><span class="zone-label">Zona ganadora</span></div><div class="needle" id="needle"></div></div>
       </div>
+      <p class="zone-legend">Detén la aguja dentro del recuadro dorado: esa es la <b>zona ganadora</b>.</p>
       <button class="grill" id="grillBtn" aria-label="Detener"><span id="grillLabel">¡Asar!</span></button>
       <div class="game-msg" id="gameMsg" role="status" aria-live="polite"></div>
     </div>
@@ -225,6 +238,7 @@
       <h1>Panel <em>Marqués</em></h1>
       <p class="muted">Pedidos, productos e inventario de la carnicería.</p>
     </header>
+    <div class="admin-summary" id="adminSummary"></div>
     <div class="auth-tabs admin-sections" role="tablist">
       <button type="button" data-section="pedidos" class="active">Pedidos</button>
       <button type="button" data-section="productos">Productos</button>
@@ -243,7 +257,15 @@
       </div>
       <button type="button" class="btn ghost" id="adminRefresh">Actualizar</button>
     </div>
+    <div class="admin-search">
+      <label>Buscar pedido<input id="adminSearch" type="search" placeholder="Número, código, nombre o teléfono" autocomplete="off"></label>
+      <label>Ordenar<select id="adminSort"><option value="prioridad">Prioridad (lo que urge primero)</option><option value="recientes">Más recientes</option><option value="antiguos">Más antiguos</option></select></label>
+    </div>
     <div class="admin-list" id="adminList"></div>
+    <details class="audit">
+      <summary>Registro de acciones</summary>
+      <div class="table-wrap"><table class="data-table" id="auditTable"></table></div>
+    </details>
     </div>
 
 
@@ -266,6 +288,17 @@
         </div>
       </form>
       <div class="table-wrap"><table class="data-table" id="productTable"></table></div>
+      <form class="admin-form" id="storeForm" novalidate>
+        <h3>Datos de la tienda (se muestran a los clientes)</h3>
+        <label>Horarios<input name="horarios" maxlength="300" placeholder="Ej. Lunes a sábado de 9:00 a 19:00"></label>
+        <label>Zona de entrega<input name="zona_entrega" maxlength="300" placeholder="Ej. Colonias que cubren"></label>
+        <label>Costo de envío<input name="costo_envio" maxlength="300" placeholder="Ej. Gratis desde $800; si no, $50"></label>
+        <label>Compra mínima (MXN, 0 = sin mínimo)<input name="compra_minima" type="number" min="0" step="0.01" inputmode="decimal"></label>
+        <label>Métodos de pago<input name="metodos_pago" maxlength="300" placeholder="Ej. Efectivo, transferencia, tarjeta"></label>
+        <label>Tiempo estimado de preparación<input name="tiempo_preparacion" maxlength="300" placeholder="Ej. 1 a 2 horas"></label>
+        <p class="auth-msg" id="storeMsg" role="alert"></p>
+        <div class="form-actions"><button class="btn gold" id="storeSave">Guardar datos de la tienda</button></div>
+      </form>
     </div>
 
     <!-- Inventario: movimientos (entrada / salida) y existencias actuales -->
@@ -275,16 +308,32 @@
         <h3>Registrar movimiento</h3>
         <label>Producto<select name="idproducto" required></select></label>
         <label>Tipo de movimiento<select name="tipodemovimiento">
-          <option value="entrada">Entrada</option><option value="salida">Salida</option>
-          <option value="devolucion">Devolución (regresa al inventario)</option>
-          <option value="ajuste+">Ajuste: sumar</option><option value="ajuste-">Ajuste: restar</option></select></label>
+          <option value="inicial">Inventario inicial</option><option value="entrada" selected>Entrada (compra o surtido)</option>
+          <option value="venta">Venta en tienda</option><option value="devolucion">Devolución (regresa al inventario)</option>
+          <option value="merma">Merma</option>
+          <option value="ajuste+">Ajuste manual: sumar</option><option value="ajuste-">Ajuste manual: restar</option></select></label>
         <label>Cantidad<input name="cantidad" type="number" min="0" step="any" inputmode="decimal" required></label>
         <label>Medida<select name="medida"><option value="kg">Kilos (kg)</option><option value="g">Gramos (g)</option></select></label>
         <label><span id="moveNoteLabel">Nota (opcional)</span><input name="nota" maxlength="120" placeholder="Ej. existencia inicial, venta en tienda, merma"></label>
         <p class="auth-msg" id="moveMsg" role="alert"></p>
         <div class="form-actions"><button class="btn gold" id="moveSave">Registrar</button></div>
       </form>
+      <details class="admin-form bulk">
+        <summary><b>Cargar inventario inicial de varios productos</b></summary>
+        <p class="muted small">Escribe la cantidad de cada producto (kg o piezas) y guarda todo de una vez. Los vacíos no se registran.</p>
+        <form id="bulkForm" novalidate>
+          <div class="table-wrap"><table class="data-table" id="bulkTable"></table></div>
+          <p class="auth-msg" id="bulkMsg" role="alert"></p>
+          <div class="form-actions"><button class="btn gold" id="bulkSave">Registrar inventario inicial</button></div>
+        </form>
+      </details>
       <h3 class="table-title">Existencias actuales</h3>
+      <div class="auth-tabs stock-filter" role="tablist">
+        <button type="button" data-stock-filter="" class="active">Todos</button>
+        <button type="button" data-stock-filter="ok">Disponibles</button>
+        <button type="button" data-stock-filter="low">Pocas existencias</button>
+        <button type="button" data-stock-filter="out">Agotados</button>
+      </div>
       <div class="table-wrap"><table class="data-table" id="stockTable"></table></div>
       <h3 class="table-title">Movimientos</h3>
       <label class="hist-filter">Historial de<select id="histProduct"><option value="">Todos los productos (últimos 200)</option></select></label>
@@ -293,6 +342,7 @@
   </section>
 
 </main>
+<div class="cart-peek" id="cartPeek" hidden><span id="peekText"></span><button class="btn gold" data-go="pedido">Ver pedido</button></div>
 
 <footer class="site-footer">
   <div class="foot-in">
@@ -323,15 +373,27 @@
   </form>
 </dialog>
 
-<dialog class="auth" id="guestDialog" aria-labelledby="guestTitle">
-  <form class="guest-box" method="dialog">
-    <div class="promo-badge badge-stamp guest-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></div>
-    <h2 class="auth-title" id="guestTitle">¿Enviar sin cuenta?</h2>
-    <p class="auth-lead" id="guestLead"></p>
-    <button type="button" class="btn gold block" id="guestSignup">Crear cuenta y ganar mi sello</button>
-    <button type="button" class="btn ghost block" id="guestSend">Enviar sin sellos</button>
-    <button type="button" class="link-btn" id="guestLogin">Ya tengo cuenta</button>
+<dialog class="auth review" id="reviewDialog" aria-labelledby="reviewTitle">
+  <form method="dialog" class="review-box">
+    <button type="button" class="auth-x" data-close aria-label="Cerrar">×</button>
+    <ol class="buy-steps" aria-hidden="true"><li class="done">Cortes</li><li class="done">Carrito</li><li class="done">Datos</li><li class="now">Revisión</li><li>WhatsApp</li></ol>
+    <h2 class="auth-title" id="reviewTitle">Revisa tu pedido</h2>
+    <div id="reviewBody"></div>
+    <label class="check"><input type="checkbox" id="reviewOk"> Confirmo que mis datos y pedido son correctos</label>
+    <p class="auth-msg" id="reviewMsg" role="alert"></p>
+    <button type="button" class="btn whatsapp block" id="reviewSend">Enviar pedido por WhatsApp</button>
+    <button type="button" class="btn ghost block" data-close>Corregir</button>
   </form>
+</dialog>
+
+<dialog class="auth" id="sentDialog" aria-labelledby="sentTitle">
+  <div class="guest-box">
+    <div class="promo-badge badge-stamp guest-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></div>
+    <h2 class="auth-title" id="sentTitle">¡Pedido enviado!</h2>
+    <div id="sentBody"></div>
+    <a class="btn whatsapp block" id="sentWa" target="_blank" rel="noopener">Abrir WhatsApp otra vez</a>
+    <button type="button" class="btn gold block" data-go="pedidos" data-close>Ver mis pedidos</button>
+  </div>
 </dialog>
 
 <!-- Menú lateral: cuenta, navegación y Mis pedidos (seguimiento) -->
@@ -358,7 +420,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="logic.js?v=20261205c"></script>
-<script src="app.js?v=20261205c"></script>
+<script src="logic.js?v=20261205e"></script>
+<script src="app.js?v=20261205e"></script>
 </body>
 </html>

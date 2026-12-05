@@ -708,3 +708,90 @@ select option { background: #141316; }
   .foot-in .muted { grid-column: 1 / -1; }
 }
 @media (min-width: 1280px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+
+/* ===== Etapas: compra, cupón, panel e información ===== */
+/* Barra "Ver pedido" siempre visible fuera del carrito */
+.cart-peek { position: fixed; left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 560px; z-index: 30; }
+body.has-peek { padding-bottom: 88px; }
+
+/* Pasos de compra */
+.buy-steps { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin: 10px 0 4px; padding: 0; font-size: 13px; color: var(--muted); }
+.buy-steps li { display: flex; align-items: center; gap: 6px; }
+.buy-steps li + li::before { content: '›'; color: var(--muted); }
+.buy-steps li.done { color: #d9cfbd; }
+.buy-steps li.now { color: var(--gold); font-weight: 700; }
+#pedido > .stock-alert { margin-bottom: 14px; }
+
+/* Tarjeta de producto: mínimo, disponible y lo que llevas */
+.p-info { display: grid; gap: 2px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+.p-info .est { color: var(--gold); font-weight: 600; }
+.min-note { font-size: 14px; color: #ffd28a; }
+.small-btn { padding: 8px 14px; font-size: 13px; margin-top: 8px; }
+
+/* Todo agotado */
+.sold-out-box { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 24px 20px; margin: 8px 0 20px; border-radius: 18px; border: 1px solid var(--gold); background: rgba(214,178,94,.07); }
+.sold-out-box strong { font: 600 26px/1.15 var(--serif); color: var(--gold); }
+
+/* Información de la tienda */
+.store-info { margin: 18px 0; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.02); }
+.store-info:empty { display: none; }
+.store-info h3 { font: 600 20px/1.2 var(--serif); color: var(--gold); margin-bottom: 8px; }
+.store-info dl { display: grid; gap: 8px; }
+.store-info dl > div { display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: 10px; font-size: 14px; }
+.store-info dt { color: var(--muted); }
+.store-info a { color: var(--gold); }
+@media (min-width: 900px) { #inicio .store-info dl { grid-template-columns: repeat(2, 1fr); column-gap: 28px; } }
+
+/* Juego: zona ganadora señalada */
+.zone-label { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #f4dc94; }
+.zone-legend { font-size: 13px; color: var(--muted); text-align: center; margin-top: 22px; }
+.zone-legend b { color: #f4dc94; }
+#loyaltyCoupon .coupon { margin: 0 0 16px; }
+
+/* Revisión y pedido enviado */
+.review-box { display: grid; gap: 12px; }
+.review-box .order-detail { font-size: 14px; }
+.review-data { display: grid; gap: 6px; font-size: 14px; }
+.review-data > div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
+.review-data dt { color: var(--muted); }
+.review-data dd { overflow-wrap: anywhere; }
+#reviewDialog .check { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; border: 1px solid var(--gold); font-size: 15px; font-weight: 600; }
+#reviewDialog .check input { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: #d6b25e; }
+#reviewSend:disabled { opacity: .45; cursor: not-allowed; }
+a.btn { text-decoration: none; }
+.done-code { font: 600 28px/1.2 var(--serif); text-align: center; }
+.done-code b { color: var(--gold); }
+#sentBody { display: grid; gap: 10px; justify-items: center; text-align: center; }
+
+/* Panel: resumen, búsqueda y registro */
+.admin-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin: 8px 0 18px; }
+.sum-card { display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.03); text-align: left; color: #e6dccb; }
+.sum-card b { font: 700 28px/1 var(--serif); color: var(--gold); }
+.sum-card span { font-size: 13px; color: var(--muted); }
+.sum-card.hot { border-color: var(--gold); }
+.sum-card.danger b { color: #ff9b85; }
+.sum-card.warn b { color: #ffd28a; }
+.admin-search { display: grid; grid-template-columns: 1fr minmax(180px, 260px); gap: 10px; margin: 12px 0; }
+.search-note { font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+.audit { margin-top: 24px; }
+.audit summary, .bulk summary { cursor: pointer; padding: 6px 0; }
+.audit summary { font: 600 20px/1.2 var(--serif); color: var(--gold); }
+.admin-form.bulk { display: block; margin: 16px 0; }
+.bulk[open] summary { margin-bottom: 10px; }
+.bulk-q { width: 110px; padding: 6px 8px; text-align: right; }
+.stock-filter { margin: 8px 0 12px; }
+
+/* Menú: sección activa más visible */
+.drawer-nav button.active { color: var(--gold); background: rgba(214,178,94,.1); box-shadow: inset 3px 0 0 var(--gold); }
+.drawer-coupon { display: block; margin-top: 8px; font-size: 13px; color: var(--gold); }
+
+/* Celular: texto chico legible (mínimo 13 px) */
+@media (max-width: 599px) {
+  .tag, .item-stock, .stock-note, .steps li, .perks span, .mark-select, .row-actions button, .game-rule span, .data-table, .zone-label { font-size: 13px; }
+  .eyebrow, .state-pill, .meter, .badge { font-size: 12px; }
+  .admin-search { grid-template-columns: 1fr; }
+  .admin-summary { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .sum-card { padding: 10px; }
+  .sum-card b { font-size: 24px; }
+  .stock-filter { grid-template-columns: repeat(2, 1fr); }
+}

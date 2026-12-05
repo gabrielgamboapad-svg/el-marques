@@ -12,6 +12,12 @@ let cart = store.get('cart', {});
 let coupon = (c => (typeof c === 'string' && c ? { code: c, pct: COUPON_PCT, expires: couponExpiry().toISOString() } : c || null))(store.get('coupon', null));
 if (coupon && !isCouponValid(coupon)) coupon = null;
 store.set('coupon', coupon);
+// El cupon se guarda al ganarlo; solo descuenta cuando el cliente lo aplica (puede guardarlo para otro pedido).
+let couponOn = !!coupon && store.get('couponOn', true);
+const activeCoupon = () => (coupon && couponOn && isCouponValid(coupon) ? coupon : null);
+const couponLine = () => (coupon && isCouponValid(coupon)
+  ? `<span class="drawer-coupon">Cupón <b>${coupon.code}</b> · ${coupon.pct}% · vence el ${fmtDay(coupon.expires)}${couponOn ? ' · aplicado a tu pedido' : ''}</span>` : '');
+let shop = {}, cartNotice = '', guestOrders = [];
 const fmtDay = iso => new Date(iso).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
 const couponText = c => `${c.code} (${c.pct}% de descuento, vence el ${fmtDay(c.expires)})`;
 let user = null, profile = null, orderList = [], stamps = 0, pending = 0, isAdmin = false, ordersSig = '';
@@ -27,34 +33,47 @@ function show(id) {
   else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
   if (id === 'admin') refreshAdmin();
   if (id === 'pedidos') markOrdersSeen();
+  if (id === 'pedido' && !isAdmin) loadCatalog().then(render);   // existencia al dia antes de revisar el pedido
   document.querySelectorAll('.view').forEach(v => (v.hidden = v.id !== id));
-  document.querySelectorAll('.topnav button, .drawer-nav button').forEach(b => b.classList.toggle('active', b.dataset.go === id));
+  document.querySelectorAll('.topnav button, .drawer-nav button').forEach(b => {
+    const on = b.dataset.go === id;
+    b.classList.toggle('active', on);
+    on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  });
+  updatePeek();
   scrollTo(0, 0);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 // ---------- Catalogo ----------
-// Aviso de existencia en la tarjeta: agotado, lo maximo ya esta en el carrito, o quedan pocos.
-const LOW_STOCK = { kg: 2, pz: 3 };
+// Aviso de existencia en la tarjeta: agotado, ya tiene todo lo disponible, o pocas existencias.
 function stockNote(p) {
   const max = maxQty(p);
   if (max <= 0) return '<div class="stock-note out">Sin existencia · pronto tendremos más</div>';
-  if (cart[p.id] >= max) return `<div class="stock-note">Es todo lo que hay por ahora (${qtyLabel(max, p.unit)})</div>`;
-  if (max <= LOW_STOCK[p.unit]) return `<div class="stock-note">¡Quedan ${qtyLabel(max, p.unit)}!</div>`;
+  if (cart[p.id] >= max) return '<div class="stock-note">Ya tienes todo lo disponible por ahora</div>';
+  if (p.stock !== undefined && stockState(max, p.unit) === 'low') return '<div class="stock-note">Pocas existencias</div>';
   return '';
 }
 const noMoreMsg = p => maxQty(p) <= 0
   ? `${p.name} está agotado por ahora. ¡Pronto tendremos más!`
   : `Solo hay ${qtyLabel(maxQty(p), p.unit)} de ${p.name} en existencia. ¡Pronto tendremos más!`;
+// Precio, minimo, disponible y lo que ya lleva (con su precio estimado)
+function cardInfo(p) {
+  const q = cart[p.id] || 0, max = maxQty(p);
+  return `<div class="p-info"><span>Mínimo ${qtyLabel(step(p.unit), p.unit)}</span>`
+    + (p.stock !== undefined && max > 0 ? `<span>Disponible: ${qtyLabel(max, p.unit)}</span>` : '')
+    + (q ? `<span class="est">Llevas ${qtyLabel(q, p.unit)} · ${money(Math.round(p.price * q * 100) / 100)}</span>` : '') + '</div>';
+}
 
 function renderCatalog() {
   const list = PRODUCTS.filter(p => p.active !== false);
+  $('#soldOut').hidden = list.some(p => maxQty(p) > 0);
   const cats = [...new Set(list.map(p => p.cat))];
   $('#catalog').innerHTML = cats.map(cat => `<h2>${escapeHtml(cat)}</h2><div class="grid">` + list.filter(p => p.cat === cat).map(p => `
     <div class="product has-thumb ${maxQty(p) <= 0 ? 'out' : ''}">
       <div class="thumb">${PHOTOS.includes(p.id) ? `<img src="assets/cortes/${p.id}.jpg" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}${maxQty(p) <= 0 ? '<span class="soldout">Agotado</span>' : ''}</div>
-      <div><div class="name">${escapeHtml(p.name)}</div><div class="price">${money(p.price)} / ${p.unit}</div>${stockNote(p)}</div>
+      <div><div class="name">${escapeHtml(p.name)}</div><div class="price">${money(p.price)} / ${p.unit === 'pz' ? 'pieza' : 'kg'}</div>${cardInfo(p)}${stockNote(p)}</div>
       ${cart[p.id]
         ? `<div class="stepper"><button data-q="${p.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(cart[p.id], p.unit)}</output><button data-q="${p.id}" data-d="1" aria-label="Más" ${cart[p.id] >= maxQty(p) ? 'class="at-max"' : ''}>+</button></div>`
         : maxQty(p) <= 0 ? '<button class="add" disabled>Agotado</button>' : `<button class="add" data-q="${p.id}" data-d="1">Agregar</button>`}
@@ -66,19 +85,28 @@ document.addEventListener('click', e => {
   const wasNew = !cart[b.dataset.q];
   const next = changeQty(cart, b.dataset.q, +b.dataset.d);
   if (next === cart) return toast(noMoreMsg(PRODUCTS.find(p => p.id === b.dataset.q)), 3500);
-  cart = next;
+  cart = next; cartNotice = '';
   store.set('cart', cart);
   if (wasNew) toast('Agregado a tu pedido');
   render();
 });
 
 // ---------- Pedido ----------
+const userPhone = () => (user ? String(profile?.phone || '').replace(/\D/g, '') : '');
+function updatePeek() {
+  const view = document.querySelector('.view:not([hidden])')?.id;
+  const hide = !cartLines(cart).length || isAdmin || view === 'pedido' || view === 'admin';
+  $('#cartPeek').hidden = hide;
+  document.body.classList.toggle('has-peek', !hide);
+}
 function renderCart() {
-  const lines = cartLines(cart);
+  const lines = cartLines(cart), c = activeCoupon();
   $('#cartEmpty').hidden = lines.length > 0;
   $('#checkout').hidden = lines.length === 0;
+  $('#stockNotice').hidden = !cartNotice;
+  $('#stockNotice').textContent = cartNotice;
   // Urgencia: las existencias no se apartan hasta que confirmamos el pedido.
-  const isLow = l => maxQty(l) <= LOW_STOCK[l.unit];
+  const isLow = l => l.stock !== undefined && stockState(maxQty(l), l.unit) !== 'ok';
   const low = lines.filter(isLow);
   $('#hurryNote').hidden = !lines.length;
   $('#hurryNote').innerHTML = low.length
@@ -87,107 +115,147 @@ function renderCart() {
   $('#hurryNote').classList.toggle('urgent', low.length > 0);
   $('#cartList').innerHTML = lines.map(l => `
     <div class="product">
-      <div><div class="name">${escapeHtml(l.name)}</div><div class="line-total">${money(l.price)}/${l.unit} · ${money(l.total)}</div>${isLow(l) ? `<div class="stock-note">¡Quedan ${qtyLabel(maxQty(l), l.unit)}!</div>` : ''}</div>
-      <div class="stepper"><button data-q="${l.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(l.qty, l.unit)}</output><button data-q="${l.id}" data-d="1" aria-label="Más">+</button></div>
+      <div><div class="name">${escapeHtml(l.name)}</div><div class="line-total">${money(l.price)}/${l.unit} × ${qtyLabel(l.qty, l.unit)} = <b>${money(l.total)}</b></div>
+        ${l.stock !== undefined ? `<div class="p-info"><span>Disponible: ${qtyLabel(maxQty(l), l.unit)}</span></div>` : ''}${isLow(l) ? '<div class="stock-note">Pocas existencias</div>' : ''}</div>
+      <div class="stepper"><button data-q="${l.id}" data-d="-1" aria-label="Menos">−</button><output>${qtyLabel(l.qty, l.unit)}</output><button data-q="${l.id}" data-d="1" aria-label="Más" ${l.qty >= maxQty(l) ? 'class="at-max"' : ''}>+</button></div>
     </div>`).join('');
   const total = cartTotal(cart);
-  const t = applyDiscount(total, coupon ? coupon.pct : 0);     // la base de datos vuelve a calcular el descuento
+  const t = applyDiscount(total, c ? c.pct : 0);     // la base de datos vuelve a calcular precios y descuento
   $('#cartTotal').textContent = money(t.total);
-  $('#subRow').hidden = $('#discRow').hidden = !coupon;
+  $('#subRow').hidden = $('#discRow').hidden = !c;
   $('#cartSubtotal').textContent = money(t.subtotal);
   $('#cartDiscount').textContent = '-' + money(t.descuento);
-  $('#discLabel').textContent = coupon ? `Descuento ${coupon.pct}% (cupón ${coupon.code})` : '';
-  $('#redeemRow').hidden = stamps < STAMPS_FOR_REWARD;
+  $('#discLabel').textContent = c ? `Descuento ${c.pct}% (cupón ${c.code})` : '';
+  const min = Number(shop.compra_minima) || 0;
+  $('#minNote').hidden = !(min > 0 && total < min);
+  $('#minNote').textContent = `Compra mínima ${money(min)}: te faltan ${money(Math.max(0, min - total))}.`;
   $('#rewardName').textContent = REWARD;
   $('#firstRow').hidden = !user || orderList.length > 0;
-  $('#couponRow').hidden = !coupon;
-  if (coupon) $('#couponRow').innerHTML = `Cupón del juego <b>${coupon.code}</b>: ${coupon.pct}% de descuento · vence el ${fmtDay(coupon.expires)}. Ya está descontado del total.`;
+  const own = coupon && isCouponValid(coupon) ? coupon : null;
+  $('#couponRow').hidden = !own;
+  if (own) $('#couponRow').innerHTML = couponOn
+    ? `Cupón <b>${own.code}</b>: ${own.pct}% de descuento aplicado · vence el ${fmtDay(own.expires)}${Number(own.minimo) > 0 ? ` · compra mínima ${money(Number(own.minimo))}` : ''}.
+       <button type="button" class="link-btn" data-coupon="off">Guardarlo para otro pedido</button>`
+    : `Tienes el cupón <b>${own.code}</b> (${own.pct}%, vence el ${fmtDay(own.expires)}). <button type="button" class="btn gold small-btn" data-coupon="on">Aplicar cupón a mi pedido</button>`;
   $('#redeemRow').hidden = !user || stamps < STAMPS_FOR_REWARD;
-  $('#phoneRow').hidden = !!user;
+  $('#phoneRow').hidden = userPhone().length === 10;
   $('#guestNote').hidden = !!user || !lines.length;
-  $('#guestNote').innerHTML = `<b>Estás pidiendo sin cuenta:</b> ${total >= MIN_ORDER_FOR_STAMP ? 'este pedido <b>no sumará su sello</b>' : 'tus pedidos <b>no suman sellos</b>'} para tu regalo de ${escapeHtml(REWARD)} y <b>no podrás ver el seguimiento</b> de tu pedido (cuando lo confirmemos y cuando se entregue).
+  $('#guestNote').innerHTML = `<b>Estás pidiendo sin cuenta:</b> ${total >= MIN_ORDER_FOR_STAMP ? 'este pedido <b>no sumará su sello</b>' : 'tus pedidos <b>no suman sellos</b>'} para tu regalo de ${escapeHtml(REWARD)}. Podrás ver el estado de tu pedido en Mis pedidos desde este teléfono.
     <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta gratis</button><button type="button" data-auth="login">Ya tengo cuenta</button></span>`;
   const n = lines.length;
   document.querySelectorAll('[data-badge]').forEach(b => { b.hidden = !n; b.textContent = n; });
   $('#topTotal').textContent = n ? money(t.total) : '';
-  $('#cartPeek').hidden = !n;
   $('#peekText').innerHTML = `${n} ${n === 1 ? 'corte' : 'cortes'} · <b>${money(t.total)}</b>`;
+  updatePeek();
 }
 
 const form = ['fName', 'fPhone', 'fAddress', 'fNote'];
 form.forEach(id => { $('#' + id).value = store.get(id, ''); $('#' + id).addEventListener('input', e => { store.set(id, e.target.value); $('#checkoutMsg').textContent = ''; }); });
 
-// Los datos se piden hasta enviar: nombre, WhatsApp (si no tiene cuenta) y entrega.
+// Datos que se piden al revisar: nombre, WhatsApp (si no lo tenemos) y entrega. Tambien compra minima y cupon.
 function checkoutError() {
+  const sub = cartTotal(cart), min = Number(shop.compra_minima) || 0, c = activeCoupon();
+  if (min > 0 && sub < min) return [null, `La compra mínima es de ${money(min)}. Te faltan ${money(min - sub)}.`];
+  if (c && Number(c.minimo) > sub) return [null, `Tu cupón aplica en compras desde ${money(Number(c.minimo))}. Agrega más cortes o guárdalo para otro pedido.`];
   if ($('#fName').value.trim().length < 2) return ['fName', 'Escribe tu nombre para tu pedido.'];
-  if (!user && $('#fPhone').value.replace(/\D/g, '').length !== 10) return ['fPhone', 'Escribe tu WhatsApp a 10 dígitos para confirmarte el pedido.'];
+  if (userPhone().length !== 10 && $('#fPhone').value.replace(/\D/g, '').length !== 10) return ['fPhone', 'Escribe tu WhatsApp a 10 dígitos para confirmarte el pedido.'];
   if ($('#fAddress').value.trim().length < 3) return ['fAddress', 'Escribe tu dirección de entrega o "recojo en tienda".'];
   return null;
 }
-const guestDlg = $('#guestDialog');
-$('#sendOrder').addEventListener('click', () => {
+const orderPhone = () => (userPhone().length === 10 ? userPhone() : $('#fPhone').value.replace(/\D/g, ''));
+const reviewDlg = $('#reviewDialog'), sentDlg = $('#sentDialog');
+let sending = false;
+
+$('#sendOrder').addEventListener('click', async () => {
   const err = checkoutError();
-  if (err) { $('#checkoutMsg').textContent = err[1]; return $('#' + err[0]).focus(); }
-  if (user) return sendOrder();
-  const total = cartTotal(cart);
-  $('#guestLead').innerHTML = total >= MIN_ORDER_FOR_STAMP
-    ? `Si envías sin registrarte <b>perderás el sello de este pedido</b> (con ${STAMPS_FOR_REWARD} sellos te llevas ${escapeHtml(REWARD)}) y <b>no recibirás el seguimiento</b> de cuándo se confirma y se entrega. Crear tu cuenta toma menos de un minuto.`
-    : `Sin cuenta <b>no juntas sellos</b> para tu regalo de ${escapeHtml(REWARD)} y <b>no recibirás el seguimiento</b> de cuándo se confirma y se entrega tu pedido. Crear tu cuenta toma menos de un minuto.`;
-  guestDlg.showModal();
+  if (err) { $('#checkoutMsg').textContent = err[1]; return err[0] && $('#' + err[0]).focus(); }
+  if (await loadCatalog()) return render();            // la existencia cambio: el aviso queda arriba del carrito
+  openReview();
 });
-$('#guestSend').addEventListener('click', () => { guestDlg.close(); sendOrder(); });   // sigue siendo el clic del cliente: WhatsApp no se bloquea
-$('#guestSignup').addEventListener('click', () => { guestDlg.close(); openAuth('signup', 'Crea tu cuenta y este pedido sumará su sello. Tu carrito se queda guardado.'); });
-$('#guestLogin').addEventListener('click', () => { guestDlg.close(); openAuth('login', 'Entra y envía tu pedido para sumar tu sello.'); });
-guestDlg.addEventListener('click', e => { if (e.target === guestDlg) guestDlg.close(); });
+function openReview() {
+  const lines = cartLines(cart), c = activeCoupon(), t = applyDiscount(cartTotal(cart), c ? c.pct : 0);
+  const address = $('#fAddress').value.trim(), note = $('#fNote').value.trim();
+  const redeem = !!user && $('#fRedeem').checked && stamps >= STAMPS_FOR_REWARD;
+  const row = (k, v) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`;
+  $('#reviewBody').innerHTML = `<table class="order-detail"><thead><tr><th>Corte</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead><tbody>`
+    + lines.map(l => `<tr><td>${escapeHtml(l.name)}</td><td class="num">${qtyLabel(l.qty, l.unit)}</td><td class="num">${money(l.price)}/${l.unit}</td><td class="num">${money(l.total)}</td></tr>`).join('')
+    + `</tbody><tfoot>${c ? `<tr class="sub"><td colspan="3">Subtotal</td><td class="num">${money(t.subtotal)}</td></tr><tr class="sub"><td colspan="3">Cupón ${escapeHtml(c.code)} (${c.pct}%)</td><td class="num">-${money(t.descuento)}</td></tr>` : ''}
+       <tr><td colspan="3">Total estimado</td><td class="num">${money(t.total)}</td></tr></tfoot></table>
+    <dl class="review-data">${row('Nombre', $('#fName').value.trim())}${row('WhatsApp', orderPhone())}${row(/recoj/i.test(address) ? 'Recoger' : 'Entrega', address)}
+      ${row('Nota', note || 'Sin nota')}${row('Cupón', c ? `${c.code} · ${c.pct}% · vence el ${fmtDay(c.expires)}` : 'Ninguno')}${redeem ? row('Regalo', REWARD) : ''}</dl>
+    <p class="muted small">El peso final puede variar un poco al cortar: te confirmamos el total por WhatsApp.</p>
+    ${user ? '' : `<div class="guest-note"><b>Sin cuenta</b> ${cartTotal(cart) >= MIN_ORDER_FOR_STAMP ? '<b>pierdes el sello de este pedido</b>' : 'no juntas sellos'} para tu regalo de ${escapeHtml(REWARD)}.
+      <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta y ganar mi sello</button><button type="button" data-auth="login">Ya tengo cuenta</button></span></div>`}`;
+  $('#reviewOk').checked = false; $('#reviewSend').disabled = true; $('#reviewMsg').textContent = '';
+  reviewDlg.showModal();
+}
+$('#reviewOk').addEventListener('change', e => ($('#reviewSend').disabled = !e.target.checked || sending));
+$('#reviewSend').addEventListener('click', sendOrder);   // sigue siendo el clic del cliente: WhatsApp no se bloquea
+for (const d of [reviewDlg, sentDlg]) d.addEventListener('click', e => {
+  if (e.target === d || e.target.closest('[data-close], [data-auth]')) d.close();
+});
+
+// Codigo del pedido: se genera una vez por carrito. Si el envio se repite (doble clic, red lenta) la base de datos
+// rechaza el mismo codigo y lo tomamos como ya enviado: nunca se crean dos pedidos.
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function orderCode() {
+  const sig = JSON.stringify(cart), saved = store.get('pendingCode', null);
+  if (saved && saved.sig === sig) return saved.code;
+  const code = 'P-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => CODE_CHARS[b % 32]).join('');
+  store.set('pendingCode', { code, sig });
+  return code;
+}
 
 async function sendOrder() {
-  const btn = $('#sendOrder');
+  if (sending) return;
+  const btn = $('#reviewSend'), msgEl = $('#reviewMsg'), c = activeCoupon();
   const redeem = !!user && $('#fRedeem').checked && stamps >= STAMPS_FOR_REWARD;
   const first = !!user && orderList.length === 0;
   const win = window.open('about:blank', '_blank');   // se abre ya (en el clic) para que el navegador no lo bloquee
-  btn.disabled = true;
-  if (await loadCatalog()) { btn.disabled = false; win?.close(); render(); return; }   // la existencia cambio: que revise su pedido
-  if (!cartLines(cart).length) { btn.disabled = false; win?.close(); return; }
-  const items = cartLines(cart).map(({ id, name, qty, unit, total }) => ({ id, name, qty, unit, total }));
-  const name = $('#fName').value.trim(), phone = $('#fPhone').value.replace(/\D/g, '');
-  let code, error;
-  // El total y el descuento los recalcula la base de datos; aqui van subtotal, direccion y nota para el panel.
-  const order = { items, subtotal: cartTotal(cart), total: applyDiscount(cartTotal(cart), coupon ? coupon.pct : 0).total, coupon: coupon?.code ?? null,
-    direccion: $('#fAddress').value.trim().slice(0, 200), nota: $('#fNote').value.trim().slice(0, 300) || null };
-  if (user) {
-    let data;
-    ({ data, error } = await sb.from('orders').insert({ ...order, redeem }).select('id').single());
-    code = data?.id;
-  } else {
-    // El invitado no puede leer su pedido de vuelta: la app genera el codigo que va en el mensaje.
-    code = 'W-' + Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
-    ({ error } = await sb.from('orders').insert({ ...order, guest_name: name, guest_phone: phone, codigo: code }));
-  }
-  btn.disabled = false;
-  if (error) {
-    win?.close();
-    if (/Cupón/.test(error.message)) {          // cupon ya usado, vencido o invalido: se quita y el cliente revisa el total
-      coupon = null; store.set('coupon', null); render();
-      return toast(`${error.message}: lo quitamos de tu pedido. Revisa el total y vuelve a enviar.`, 6000);
+  sending = true; btn.disabled = true; btn.textContent = 'Enviando…'; msgEl.textContent = '';
+  const done = err => {
+    sending = false; btn.textContent = 'Enviar pedido por WhatsApp'; btn.disabled = !$('#reviewOk').checked;
+    if (err) { win?.close(); msgEl.textContent = err; }
+  };
+  if (await loadCatalog()) { done(); win?.close(); reviewDlg.close(); return render(); }   // cambio la existencia: revisa el aviso
+  if (!cartLines(cart).length) { done(); win?.close(); return reviewDlg.close(); }
+  const name = $('#fName').value.trim(), phone = orderPhone(), address = $('#fAddress').value.trim(), note = $('#fNote').value.trim();
+  const code = orderCode();
+  const items = cartLines(cart).map(({ id, name, qty, unit, price, total }) => ({ id, name, qty, unit, price, total }));
+  // Precios, subtotal, descuento y total los vuelve a calcular la base de datos con el catalogo.
+  const order = { items, subtotal: cartTotal(cart), total: applyDiscount(cartTotal(cart), c ? c.pct : 0).total, coupon: c?.code ?? null,
+    direccion: address.slice(0, 200), nota: note.slice(0, 300) || null, codigo: code };
+  const { error } = user
+    ? await sb.from('orders').insert({ ...order, redeem })
+    : await sb.from('orders').insert({ ...order, guest_name: name, guest_phone: phone });
+  if (error && !(error.code === '23505' && /codigo/.test(error.message))) {
+    if (/Cupón/.test(error.message)) {             // vencido, usado, de otro cliente o sin el minimo: se quita y revisa el total
+      couponOn = false;
+      if (!/válido desde/.test(error.message)) coupon = null;
+      store.set('coupon', coupon); store.set('couponOn', couponOn); render();
+      return done(`${error.message}. Lo quitamos de tu pedido: revisa el total y vuelve a enviar.`);
     }
-    return toast('No pudimos registrar tu pedido. Intenta de nuevo.', 3500);
+    if (error.code === 'P0001') { loadCatalog().then(render); return done(error.message); }   // compra minima, producto no disponible...
+    return done(navigator.onLine ? `No pudimos registrar tu pedido: ${error.message}. Intenta de nuevo o escríbenos por WhatsApp.`
+      : 'Sin conexión a internet. Revisa tu conexión y vuelve a intentarlo.');
   }
 
-  const msg = orderMessage(cart, { name, phone: user ? '' : phone, address: $('#fAddress').value.trim(), note: $('#fNote').value.trim(),
-    coupon: coupon ? { code: coupon.code, pct: coupon.pct, until: fmtDay(coupon.expires) } : null, redeem, first, code });
+  const msg = orderMessage(cart, { name, phone, address, note, code, redeem, first,
+    coupon: c ? { code: c.code, pct: c.pct, until: fmtDay(c.expires) } : null });
   if (win) win.location.href = whatsappURL(msg); else location.href = whatsappURL(msg);
-  cart = {}; coupon = null;
-  store.set('cart', cart); store.set('coupon', coupon);
+  store.set('pendingCode', null);
+  if (!user) { store.set('guestCodes', [code, ...store.get('guestCodes', []).filter(x => x !== code)].slice(0, 30)); store.set('guestPhone', phone); }
+  cart = {}; cartNotice = '';
+  if (c) { coupon = null; couponOn = false; }
+  store.set('cart', cart); store.set('coupon', coupon); store.set('couponOn', couponOn);
   $('#fRedeem').checked = false;
-  if (user) {
-    await loadAccount();
-    toast(redeem ? '¡Pedido enviado! Disfruta tu regalo ' : '¡Pedido enviado! Tu sello se suma al confirmarlo ', 3500);
-    location.hash = 'pedidos';                       // ahi ve el seguimiento de su pedido
-  } else {
-    render();
-    toast('¡Pedido enviado! Te confirmamos por WhatsApp. Crea tu cuenta para seguir tus pedidos y ganar sellos.', 5000);
-    location.hash = 'inicio';
-  }
+  done(); reviewDlg.close();
+  $('#sentBody').innerHTML = `<p class="done-code">Pedido <b>${code}</b></p>
+    <p><span class="state-pill state-pendiente">Enviado, pendiente de confirmación</span></p>
+    <p class="auth-lead">Te confirmamos el peso final y el total por WhatsApp. ${user ? 'Tu sello se suma al confirmarlo.' : 'Guarda tu número de pedido; puedes ver su estado en Mis pedidos desde este teléfono.'}</p>`;
+  $('#sentWa').href = whatsappURL(msg);
+  if (!sentDlg.open) sentDlg.showModal();
+  await loadAccount();
 }
 
 // ---------- Lealtad ----------
@@ -204,6 +272,7 @@ function renderLoyalty() {
   $('#accountRow').innerHTML = user
     ? `Tarjeta de <b>${escapeHtml(profile?.name || user.email)}</b> <button type="button" id="logoutBtn">Cerrar sesión</button>`
     : `<button type="button" data-auth="signup">Crea tu cuenta</button> o <button type="button" data-auth="login">inicia sesión</button> para guardar tus sellos y seguir tus pedidos.`;
+  $('#loyaltyCoupon').innerHTML = coupon && isCouponValid(coupon) ? `<p class="coupon">${couponLine()} ${couponOn ? '' : '<button type="button" class="btn gold small-btn" data-coupon="on">Aplicar cupón a mi pedido</button>'}</p>` : '';
 }
 
 // ---------- Juego: El Termino Perfecto ----------
@@ -216,18 +285,18 @@ function untilTomorrow() {
 }
 const tomorrowName = () => { const d = new Date(); d.setDate(d.getDate() + 1); return fmtDay(d); };
 function gameResult(g) {
-  if (g.won && coupon) return `<div class="ticket win">
+  if (g.won && coupon && isCouponValid(coupon)) return `<div class="ticket win">
       <span class="ticket-eyebrow">¡Término perfecto! Ganaste</span>
       <strong class="ticket-pct">${coupon.pct}% de descuento</strong>
       <div class="ticket-code" aria-label="Código del cupón">${coupon.code}</div>
       <ul class="ticket-terms">
-        <li>Vence el <b>${fmtDay(coupon.expires)}</b>.</li>
-        <li>Válido en <b>un solo pedido</b>; se agrega solo a tu próximo pedido en la app.</li>
-        <li>Si pides directo por WhatsApp, escribe el código <b>${coupon.code}</b> en tu mensaje.</li>
-        <li>El 10% se descuenta del total de tu pedido (lo ves en el carrito).</li>
-        <li>Cada cupón es único y se usa una sola vez.</li>
+        <li>Creado el <b>${fmtDay(coupon.created || new Date())}</b> · vence el <b>${fmtDay(coupon.expires)}</b>.</li>
+        <li>Compra mínima: <b>${Number(coupon.minimo) > 0 ? money(Number(coupon.minimo)) : 'sin mínimo'}</b>.</li>
+        <li>Válido en <b>un solo pedido</b>; cada código es único.</li>
+        <li>El ${coupon.pct}% se descuenta del total de tu pedido (lo ves en el carrito y en la revisión).</li>
+        <li>Si hoy no hay el corte que quieres, tu cupón se guarda hasta que venza.</li>
       </ul>
-      <button class="btn gold" data-go="cortes">Usar en mi pedido</button>
+      ${couponOn ? '<button class="btn gold" data-go="pedido">Ya está aplicado: ver mi pedido</button>' : '<button class="btn gold" data-coupon="on">Aplicar cupón a mi pedido</button>'}
     </div>`;
   if (g.won) return `<div class="ticket"><span class="ticket-eyebrow">Ya jugaste hoy</span>
       <p>Tu cupón de hoy ya se usó o venció. Vuelve el <b>${tomorrowName()}</b> por otro intento.</p>
@@ -235,7 +304,7 @@ function gameResult(g) {
   return `<div class="ticket lose">
       <span class="ticket-eyebrow">${g.verdict === 'crudo' ? 'Quedó muy crudo' : g.verdict === 'quemado' ? 'Se te quemó' : 'Esta vez no'}</span>
       <strong class="ticket-title">¡Casi lo logras!</strong>
-      <p>Hoy ya usaste tu intento. Vuelve el <b>${tomorrowName()}</b> y gana tu 10% de descuento.</p>
+      <p>Hoy ya usaste tu intento. Tu próximo intento es el <b>${tomorrowName()}</b>: ¡vuelve por tu 10% de descuento!</p>
       <p class="muted small">Puedes volver a jugar en <span data-countdown>${untilTomorrow()}</span>.</p>
     </div>`;
 }
@@ -273,15 +342,16 @@ $('#grillBtn').addEventListener('click', async () => {
       $('#grillBtn').disabled = false; $('#grillLabel').textContent = '¡Asar!';
       return ($('#gameMsg').innerHTML = '<p class="game-hint">¡Ganaste! Pero no pudimos guardar tu cupón. Revisa tu conexión y vuelve a intentarlo.</p>');
     }
-    coupon = { code, pct: COUPON_PCT, expires: couponExpiry().toISOString() };
-    store.set('coupon', coupon);
+    coupon = { code, pct: COUPON_PCT, created: new Date().toISOString(), expires: couponExpiry().toISOString(), minimo: 0 };
+    couponOn = false;                              // se descuenta cuando el cliente toca "Aplicar cupón"
+    store.set('coupon', coupon); store.set('couponOn', false);
   }
   const g = { date: localDay(), won, verdict: won ? 'perfecto' : pos < zone.from ? 'crudo' : 'quemado' };
   store.set('lastGame', g);
   $('#gameMsg').innerHTML = gameResult(g);
   $('#grillBtn').disabled = true; $('#grillLabel').textContent = 'Mañana';
   if (won) toast(`¡Ganaste ${COUPON_PCT}% de descuento! Cupón ${coupon.code}`, 4000);
-  renderCart();
+  render();
 });
 
 // ---------- Banners de promocion (uno por pantalla) ----------
@@ -318,22 +388,42 @@ async function loadCatalog() {
   const { cart: fixed, changed } = clampCart(cart);
   if (Object.keys(fixed).length === Object.keys(cart).length && !changed.length) return false;
   cart = fixed; store.set('cart', cart);
-  toast(changed.length ? `Ajustamos tu pedido: ya no hay suficiente ${changed.join(', ')}. ¡Pronto tendremos más!` : 'Actualizamos tu pedido: un producto ya no está disponible.', 5000);
+  cartNotice = changed.length
+    ? `Ajustamos tu pedido porque cambió la existencia: ya no hay suficiente ${changed.join(', ')}. Revisa las cantidades antes de enviar.`
+    : 'Ajustamos tu pedido: un producto ya no está disponible. Revisa tu pedido antes de enviar.';
+  toast(cartNotice, 5000);
   return true;
+}
+
+// Cupon del cliente con cuenta: el que gano en cualquier telefono, si no se ha usado ni vencido.
+function syncCoupon(rows) {
+  const used = new Set(orderList.filter(o => o.coupon && o.status !== 'cancelado').map(o => o.coupon));
+  if (coupon && used.has(coupon.code)) { coupon = null; couponOn = false; }
+  const mine = (rows || []).filter(c => !used.has(c.codigo) && new Date(c.vence) > new Date()).sort((a, b) => (a.vence < b.vence ? -1 : 1))[0];
+  if (!coupon && mine) { coupon = { code: mine.codigo, pct: mine.pct, created: mine.creado, expires: mine.vence, minimo: Number(mine.minimo) || 0 }; couponOn = false; }
+  store.set('coupon', coupon); store.set('couponOn', couponOn);
 }
 
 async function loadAccount() {
   const { data: { session } } = await sb.auth.getSession();
   user = session?.user ?? null;
   if (user) {
-    const [p, o] = await Promise.all([
+    const [p, o, cu] = await Promise.all([
       sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle(),
-      sb.from('orders').select('id, user_id, items, subtotal, descuento, total, coupon, status, status_at, redeem, created_at, direccion, nota, es_prueba'),
+      sb.from('orders').select('id, codigo, user_id, items, subtotal, descuento, total, coupon, status, status_at, redeem, created_at, direccion, nota, es_prueba'),
+      sb.from('cupones').select('codigo, pct, creado, vence, minimo').eq('user_id', user.id),
     ]);
     profile = p.data; orderList = (o.data || []).filter(x => x.user_id === user.id);
+    syncCoupon(cu.data);
     isAdmin = !!(await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle()).data;
     if (profile?.name && !$('#fName').value) { $('#fName').value = profile.name; store.set('fName', profile.name); }
-  } else { profile = null; orderList = []; isAdmin = false; }
+  } else {
+    profile = null; orderList = []; isAdmin = false;
+    // Invitado: ve sus pedidos de este telefono con el codigo y su WhatsApp (funcion pedidos_invitado).
+    const codes = store.get('guestCodes', []), phone = store.get('guestPhone', '');
+    const { data } = codes.length && phone ? await sb.rpc('pedidos_invitado', { p_codigos: codes, p_telefono: phone }) : { data: [] };
+    guestOrders = data || [];
+  }
   await loadCatalog();
   ({ stamps, pending } = stampsFromOrders(orderList));
   if (user && !isAdmin) notifyStatusChanges();
@@ -424,86 +514,109 @@ authForm.addEventListener('submit', async e => {
 });
 
 // ---------- Panel de administrador ----------
-// ponytail: trae los ultimos 500 pedidos y todos los perfiles; paginar cuando haya miles.
-let adminData = { orders: [], profiles: [], stock: {}, coupons: {} }, adminStatus = 'pendiente';
-const EMPTY_LABEL = { pendiente: 'pendientes', revision: 'en revisión', confirmado: 'confirmados', entregado: 'entregados', cancelado: 'cancelados', prueba: 'de prueba' };
+// ponytail: trae los ultimos 500 pedidos, todos los perfiles y las ultimas 100 acciones; paginar cuando haya miles.
+let adminData = { orders: [], profiles: [], products: [], stock: {}, coupons: {}, audit: [] }, adminStatus = 'pendiente';
+const EMPTY_LABEL = { pendiente: 'pendientes', revision: 'en revisión', confirmado: 'confirmados', entregado: 'entregados', cancelado: 'cancelados' };
 const ORDER_STATE_LABEL = { pendiente: 'Pendiente', revision: 'En revisión', confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado' };
+const RANK = { pendiente: 0, revision: 1, confirmado: 2, entregado: 3, cancelado: 4 };
+const fmtDate = d => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+const orderNo = o => (o.codigo ? o.codigo : '#' + o.id);
 async function loadAdmin() {
   if (!isAdmin) return;
   $('#adminList').innerHTML = '<p class="muted">Cargando pedidos…</p>';
-  const [o, p, st, cu] = await Promise.all([
+  const res = await Promise.all([
     sb.from('orders').select('id, user_id, items, subtotal, descuento, total, coupon, redeem, status, status_at, created_at, codigo, guest_name, guest_phone, direccion, nota, es_prueba, posible_prueba')
       .order('created_at', { ascending: false }).limit(500),
     sb.from('profiles').select('id, name, phone'),
-    sb.from('existencias').select('clave, existencia'),
-    sb.from('cupones').select('codigo, vence'),
+    sb.from('productos').select('idproducto, clave, nombre, unidad, existencia, minimo, activo'),
+    sb.from('cupones').select('codigo, creado, vence, minimo'),
+    sb.from('auditoria').select('id, fecha, usuario, accion, idpedido, detalle').order('id', { ascending: false }).limit(100),
   ]);
-  if (o.error || p.error || st.error || cu.error) return ($('#adminList').innerHTML = '<p class="muted">No se pudieron cargar los pedidos. Toca Actualizar.</p>');
-  adminData = { orders: o.data, profiles: p.data, stock: Object.fromEntries(st.data.map(x => [x.clave, Number(x.existencia)])),
-    coupons: Object.fromEntries(cu.data.map(c => [c.codigo, c])) };
-  renderAdmin();
+  const err = res.find(r => r.error)?.error;
+  if (err) return ($('#adminList').innerHTML = `<p class="muted">No se pudieron cargar los pedidos: ${escapeHtml(err.message)}. Toca Actualizar.</p>`);
+  const [o, p, pr, cu, au] = res.map(r => r.data);
+  adminData = { ...adminData, orders: o, profiles: p, products: pr, stock: Object.fromEntries(pr.map(x => [x.clave, Number(x.existencia)])),
+    coupons: Object.fromEntries(cu.map(c => [c.codigo, c])), audit: au };
+  renderAdmin(); renderAudit();
 }
+// Resumen arriba del panel: pedidos por estado y productos agotados o con pocas existencias.
+const SUM_LABEL = { pendiente: 'Pendientes', revision: 'En revisión', confirmado: 'Confirmados', entregado: 'Entregados', cancelado: 'Cancelados' };
+function renderSummary(counts) {
+  if (counts) adminData.counts = counts;
+  const c = adminData.counts || {}, act = adminData.products.filter(p => p.activo);
+  const st = p => stockState(p.existencia, p.unidad, p.minimo);
+  const card = (attr, n, label, cls = '') => `<button type="button" class="sum-card ${cls}" ${attr}><b>${n}</b><span>${label}</span></button>`;
+  $('#adminSummary').innerHTML = Object.entries(SUM_LABEL).map(([k, l]) => card(`data-sum="${k}"`, c[k] ?? 0, l, (k === 'pendiente' || k === 'revision') && c[k] ? 'hot' : '')).join('')
+    + card('data-sum-stock="out"', act.filter(p => st(p) === 'out').length, 'Productos agotados', 'danger')
+    + card('data-sum-stock="low"', act.filter(p => st(p) === 'low').length, 'Pocas existencias', 'warn');
+}
+const whoOf = x => (!x.user_id ? { name: x.guest_name, phone: x.guest_phone } : adminData.profiles.find(p => p.id === x.user_id) || {});
 function renderAdmin() {
-  const { orders, profiles, stock, coupons } = adminData;
-  const real = orders.filter(x => !x.es_prueba);                       // los de prueba van aparte y no cuentan
+  const { orders, stock, coupons } = adminData;
+  const real = orders.filter(x => !x.es_prueba);                       // los de prueba (de antes) no cuentan
   const byUser = {};
   real.forEach(x => x.user_id && (byUser[x.user_id] ||= []).push(x));
-  const counts = { pendiente: 0, revision: 0, confirmado: 0, entregado: 0, cancelado: 0, prueba: orders.length - real.length };
+  const counts = { pendiente: 0, revision: 0, confirmado: 0, entregado: 0, cancelado: 0 };
   real.forEach(x => counts[x.status]++);
+  renderSummary(counts);
   document.querySelectorAll('[data-count]').forEach(e => (e.textContent = counts[e.dataset.count] ? `(${counts[e.dataset.count]})` : ''));
   const todo = counts.pendiente + counts.revision;
   document.querySelectorAll('[data-admin-badge]').forEach(b => { b.hidden = !todo; b.textContent = todo; });
-  document.querySelectorAll('[data-status]').forEach(b => b.classList.toggle('active', b.dataset.status === adminStatus));
 
   // Lo que piden todos los pedidos por surtir: avisa cuando dos pedidos compiten por el mismo corte.
   const isOpen = x => x.status === 'pendiente' || x.status === 'revision';
   const demand = {};
   real.filter(isOpen).forEach(x => (Array.isArray(x.items) ? x.items : []).forEach(it => (demand[it.id] = (demand[it.id] || 0) + Number(it.qty))));
 
-  const list = real.filter(x => x.status === adminStatus);
-  if (!list.length) return ($('#adminList').innerHTML = `<p class="empty muted">No hay pedidos ${EMPTY_LABEL[adminStatus]}.</p>`);
-  const fmtDate = d => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
-  $('#adminList').innerHTML = list.map(x => {
+  // Busqueda (en todos los estados) por numero, codigo, nombre o telefono; si no, la pestaña elegida.
+  const q = $('#adminSearch').value.trim().toLowerCase(), qd = /^[\d\s()+-]+$/.test(q) ? q.replace(/\D/g, '') : '';
+  document.querySelectorAll('[data-status]').forEach(b => b.classList.toggle('active', !q && b.dataset.status === adminStatus));
+  const match = x => { const w = whoOf(x); return String(x.id) === q.replace(/^#/, '') || (x.codigo || '').toLowerCase().includes(q)
+    || (w.name || '').toLowerCase().includes(q) || (qd.length >= 3 && String(w.phone || '').includes(qd)); };
+  const list = q ? real.filter(match) : real.filter(x => x.status === adminStatus);
+  const byDate = (a, b) => (a.created_at < b.created_at ? -1 : 1), sort = $('#adminSort').value;
+  list.sort(sort === 'antiguos' ? byDate : sort === 'recientes' ? (a, b) => byDate(b, a)
+    : (a, b) => RANK[a.status] - RANK[b.status] || (RANK[a.status] < 3 ? byDate(a, b) : byDate(b, a)));   // por surtir: el que mas espera primero
+  if (!list.length) return ($('#adminList').innerHTML = `<p class="empty muted">${q ? `Ningún pedido coincide con "${escapeHtml(q)}".` : `No hay pedidos ${EMPTY_LABEL[adminStatus]}.`}</p>`);
+  $('#adminList').innerHTML = (q ? `<p class="search-note">${list.length} ${list.length === 1 ? 'pedido encontrado' : 'pedidos encontrados'} en todos los estados.</p>` : '') + list.map(x => {
     const guest = !x.user_id, open = isOpen(x);
-    const who = guest ? { name: x.guest_name, phone: x.guest_phone } : profiles.find(p => p.id === x.user_id) || {};
+    const who = whoOf(x);
     const mine = guest ? [x] : byUser[x.user_id] || [];
     const card = stampsFromOrders(mine.filter(y => y.id !== x.id));
-    const first = !guest && !x.es_prueba && mine.every(y => y.id === x.id || y.created_at > x.created_at);
+    const first = !guest && mine.every(y => y.id === x.id || y.created_at > x.created_at);
     const sub = Number(x.subtotal ?? x.total);
     const realSub = recomputeTotal(x.items);
     const totalOk = realSub !== null && Math.abs(realSub - sub) < 0.01;
-    const short = open && !x.es_prueba ? shortages(x.items, stock) : [];
+    const short = open ? shortages(x.items, stock) : [];
     const phone = String(who.phone || '').replace(/\D/g, '');
     const cup = x.coupon && coupons[x.coupon];
-    const stampInfo = x.es_prueba ? 'Prueba · no suma sellos' : guest ? 'Invitado · no suma sellos'
-      : sub < MIN_ORDER_FOR_STAMP ? `No suma sello (menos de ${money(MIN_ORDER_FOR_STAMP)})`
-      : x.status === 'cancelado' ? 'Cancelado · sin sello' : open ? 'Suma 1 sello al confirmar' : 'Sumó 1 sello';
+    const stampInfo = guest ? 'Invitado · no suma sellos'
+      : sub < MIN_ORDER_FOR_STAMP ? `Sin sello (menos de ${money(MIN_ORDER_FOR_STAMP)})`
+      : x.status === 'cancelado' ? 'Cancelado · sin sello' : open ? 'Sello: se gana al confirmar' : 'Sello ganado';
     const tags = [
       `<span class="tag ${guest ? '' : 'ok'}">${guest ? 'Invitado (sin cuenta)' : 'Con cuenta'}</span>`,
       `<span class="tag">${stampInfo}</span>`,
       x.redeem && (card.stamps >= STAMPS_FOR_REWARD
         ? `<span class="tag ok">Canjea regalo · tiene ${card.stamps}/${STAMPS_FOR_REWARD}</span>`
         : `<span class="tag warn">Pide regalo pero solo tiene ${card.stamps}/${STAMPS_FOR_REWARD} sellos</span>`),
-      x.coupon && (cup
+      x.coupon ? (cup
         ? `<span class="tag ok">Cupón ${escapeHtml(x.coupon)} · -${money(Number(x.descuento))} · vence ${fmtDay(cup.vence)}</span>`
-        : `<span class="tag warn">Cupón ${escapeHtml(x.coupon)} sin registro (de antes del sistema de cupones): verifica el descuento</span>`),
+        : `<span class="tag warn">Cupón ${escapeHtml(x.coupon)} sin registro: verifica el descuento</span>`) : '<span class="tag">Sin cupón</span>',
       first && '<span class="tag">Primera compra: sorpresa</span>',
-      !totalOk && `<span class="tag warn">El subtotal no coincide con el catálogo${realSub !== null ? ` (${money(realSub)})` : ''}</span>`,
-      open && !x.es_prueba && '<span class="tag">Descuenta inventario al confirmar</span>',
+      !totalOk && `<span class="tag warn">Los precios cambiaron desde este pedido${realSub !== null ? ` (hoy serían ${money(realSub)})` : ''}</span>`,
+      open && '<span class="tag">Descuenta inventario al confirmar</span>',
     ].filter(Boolean).join('');
     const items = (Array.isArray(x.items) ? x.items : []).map(it => {
       const unit = it.unit === 'pz' ? 'pz' : 'kg', have = stock[it.id] ?? 0, need = Number(it.qty);
-      const info = !open || x.es_prueba ? ''
+      const info = !open ? ''
         : have + 1e-9 < need ? `<small class="item-stock danger">Existencia: ${fmtNum(have)} ${unit}. No alcanza.</small>`
         : (demand[it.id] || 0) > have + 1e-9 ? `<small class="item-stock warn">Existencia: ${fmtNum(have)} ${unit}. Otros pedidos también lo piden (${fmtNum(demand[it.id])} ${unit} en total).</small>`
         : `<small class="item-stock ok">Existencia: ${fmtNum(have)} ${unit}</small>`;
-      return `<li><span class="item-name">${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(need, unit))}${info}</span><span>${money(Number(it.total) || 0)}</span></li>`;
+      return `<li><span class="item-name">${escapeHtml(it.name)} — ${escapeHtml(qtyLabel(need, unit))}${it.price ? ` × ${money(Number(it.price))}/${unit}` : ''}${info}</span><span>${money(Number(it.total) || 0)}</span></li>`;
     }).join('');
-    const warns = [
-      short.length && `<div class="order-warn danger"><b>No se puede surtir.</b> ${short.map(z => escapeHtml(shortageText(z))).join('<br>')}.<br>Registra una Entrada en Inventario o ponlo en revisión.</div>`,
-    ].filter(Boolean).join('');
+    const warns = short.length ? `<div class="order-warn danger"><b>No se puede surtir.</b> ${short.map(z => escapeHtml(shortageText(z))).join('<br>')}.<br>Registra una Entrada en Inventario o ponlo en revisión.</div>` : '';
     const act = (to, label, cls = 'ghost', off = false) => `<button class="btn ${cls}" data-set="${to}" data-id="${x.id}" ${off ? 'disabled title="Inventario insuficiente"' : ''}>${label}</button>`;
-    const actions = x.es_prueba ? '' : {
+    const actions = {
       pendiente: act('confirmado', 'Confirmar', 'gold', short.length > 0) + act('revision', 'En revisión') + act('cancelado', 'Cancelar'),
       revision: act('confirmado', 'Confirmar', 'gold', short.length > 0) + act('pendiente', 'Regresar a pendiente') + act('cancelado', 'Cancelar'),
       confirmado: act('entregado', 'Marcar entregado', 'gold') + act('pendiente', 'Regresar a pendiente') + act('cancelado', 'Cancelar'),
@@ -512,48 +625,89 @@ function renderAdmin() {
     }[x.status];
     const when = x.status !== 'pendiente' && x.status_at ? `<p class="muted small">${ORDER_STATE_LABEL[x.status]} el ${fmtDate(x.status_at)}</p>` : '';
     const disc = Number(x.descuento) > 0 ? `<span class="muted small">Subtotal ${money(sub)} · Descuento -${money(Number(x.descuento))}</span>` : '';
-    return `<article class="order-card ${short.length ? 'cant' : ''} ${x.es_prueba ? 'is-test' : ''}">
-      <header><b class="order-id">#${x.id}${x.codigo ? ` · ${escapeHtml(x.codigo)}` : ''}</b><span class="state-pill state-${x.status}">${x.es_prueba ? 'Prueba · ' : ''}${ORDER_STATE_LABEL[x.status]}</span><span class="muted small">${fmtDate(x.created_at)}</span></header>
+    return `<article class="order-card ${short.length ? 'cant' : ''}">
+      <header><b class="order-id">#${x.id}${x.codigo ? ` · ${escapeHtml(x.codigo)}` : ''}</b><span class="state-pill state-${x.status}">${ORDER_STATE_LABEL[x.status]}</span><span class="muted small">${fmtDate(x.created_at)}</span></header>
       ${warns}
       <p class="who"><b>${escapeHtml(who.name || 'Sin nombre')}</b>${phone ? ` · <a href="https://wa.me/52${phone}" target="_blank" rel="noopener">WhatsApp ${escapeHtml(phone)}</a>` : ''}${guest ? '' : ` · Sellos: ${card.stamps}/${STAMPS_FOR_REWARD}`}</p>
-      ${x.direccion ? `<p class="small"><b>Entrega:</b> ${escapeHtml(x.direccion)}</p>` : ''}${x.nota ? `<p class="small"><b>Nota:</b> ${escapeHtml(x.nota)}</p>` : ''}
+      <p class="small"><b>Entrega:</b> ${x.direccion ? escapeHtml(x.direccion) : '<span class="muted">sin dirección</span>'}</p>
+      <p class="small"><b>Nota:</b> ${x.nota ? escapeHtml(x.nota) : '<span class="muted">sin nota</span>'}</p>
       <ul class="order-items">${items}</ul>
       <div class="tags">${tags}</div>${when}
       <footer><div class="order-total">${disc}<strong>${money(Number(x.total))}</strong></div><div class="order-actions">${actions}</div></footer>
     </article>`;
   }).join('');
 }
+
+// Registro de acciones importantes: quien, cuando y que cambio.
+const ACCION = { cambio_estado: 'Cambio de estado', cambio_producto: 'Producto modificado', cambio_ajustes: 'Datos de la tienda',
+  marcar_prueba: 'Marcado como prueba', desmarcar_prueba: 'Quitado de prueba', verificado_real: 'Verificado como real' };
+const FIELD = { precio: 'precio', nombre: 'nombre', categoria: 'categoría', unidad: 'unidad', activo: 'activo', minimo: 'mínimo', clave: 'clave',
+  horarios: 'horarios', zona_entrega: 'zona de entrega', costo_envio: 'costo de envío', compra_minima: 'compra mínima', metodos_pago: 'métodos de pago', tiempo_preparacion: 'tiempo de preparación' };
+const shortVal = v => (v === null || v === undefined || v === '' ? '—' : v === true ? 'sí' : v === false ? 'no' : String(v));
+function auditDetail(a) {
+  const d = a.detalle || {};
+  if (a.accion === 'cambio_estado') return `${ORDER_STATE_LABEL[d.de] || d.de} → ${ORDER_STATE_LABEL[d.a] || d.a}`;
+  const changes = Object.entries(d).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && 'de' in v)
+    .map(([k, v]) => `${FIELD[k] || k}: ${shortVal(v.de)} → ${shortVal(v.a)}`);
+  if (changes.length) return (d.producto ? `${d.producto} · ` : '') + changes.join(', ');
+  return d.estado ? `Estado: ${ORDER_STATE_LABEL[d.estado] || d.estado}` : '';
+}
+function renderAudit() {
+  const { audit, profiles, orders } = adminData;
+  const who = id => (id ? profiles.find(p => p.id === id)?.name || 'Administrador' : 'Sistema');
+  const ord = id => { if (!id) return ''; const o = orders.find(x => x.id === id); return o ? orderNo(o) : '#' + id; };
+  $('#auditTable').innerHTML = audit.length
+    ? '<thead><tr><th>Fecha y hora</th><th>Quién</th><th>Acción</th><th>Pedido</th><th>Detalle</th></tr></thead><tbody>'
+      + audit.map(a => `<tr><td class="small">${fmtDate(a.fecha)}</td><td>${escapeHtml(who(a.usuario))}</td><td>${ACCION[a.accion] || escapeHtml(a.accion)}</td><td>${escapeHtml(ord(a.idpedido))}</td><td class="small">${escapeHtml(auditDetail(a))}</td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="muted">Aún no hay acciones registradas.</td></tr></tbody>';
+}
+
 document.addEventListener('click', async e => {
+  const sum = e.target.closest('[data-sum]');
+  if (sum) { adminStatus = sum.dataset.sum; $('#adminSearch').value = ''; return adminSection === 'pedidos' ? renderAdmin() : showSection('pedidos'); }
+  const sst = e.target.closest('[data-sum-stock]');
+  if (sst) { stockFilter = sst.dataset.sumStock; return showSection('inventario'); }
   const tab = e.target.closest('[data-status]');
-  if (tab) { adminStatus = tab.dataset.status; return renderAdmin(); }
+  if (tab) { adminStatus = tab.dataset.status; $('#adminSearch').value = ''; return renderAdmin(); }
 
   const b = e.target.closest('[data-set]');
   if (!b) return;
-  const order = adminData.orders.find(o => String(o.id) === b.dataset.id), to = b.dataset.set, n = `Pedido #${b.dataset.id}`;
-  if (to === 'confirmado' && order && (order.status === 'pendiente' || order.status === 'revision')) {
+  const order = adminData.orders.find(o => String(o.id) === b.dataset.id), to = b.dataset.set, from = order?.status;
+  const n = `pedido #${b.dataset.id}${order?.codigo ? ` (${order.codigo})` : ''}`;
+  const held = st => st === 'confirmado' || st === 'entregado';      // con carne apartada del inventario
+  if (to === 'confirmado' && order && !held(from)) {
     const short = shortages(order.items, adminData.stock);         // validacion antes de confirmar (la base de datos la repite)
     if (short.length) return toast(shortageText(short[0]), 7000);
+    const low = (Array.isArray(order.items) ? order.items : []).map(it => {
+      const p = adminData.products.find(x => x.clave === it.id), left = p ? Number(p.existencia) - Number(it.qty) : 0;
+      return p && stockState(left, p.unidad, p.minimo) !== 'ok' ? `• ${p.nombre}: quedarán ${fmtNum(Math.max(0, left))} ${p.unidad}` : null;
+    }).filter(Boolean);
+    if (low.length && !confirm(`Inventario bajo: al confirmar el ${n}\n${low.join('\n')}\n\n¿Confirmar de todos modos?`)) return;
   }
+  const ask = { cancelado: `¿Cancelar el ${n}?`, entregado: `¿Marcar el ${n} como entregado?`, pendiente: `¿Regresar el ${n} a pendiente?` }[to]
+    || (to === 'confirmado' && from === 'entregado' ? `¿Regresar el ${n} a confirmado?` : '');
+  if (ask && !confirm(ask + (held(from) && !held(to) ? '\nLa carne apartada regresa al inventario.' : ''))) return;
   b.disabled = true;
   const { data, error } = await sb.from('orders').update({ status: to }).eq('id', b.dataset.id).select('id');
   if (error || !data?.length) {
     b.disabled = false;
-    return toast(error && /Inventario insuficiente/.test(error.message) ? error.message : 'No se pudo actualizar el pedido.', 7000);
+    return toast(error?.code === 'P0001' ? error.message : error ? `No se pudo actualizar el pedido: ${error.message}` : 'No se pudo actualizar el pedido. Toca Actualizar.', 7000);
   }
-  const from = order?.status;
-  const held = st => st === 'confirmado' || st === 'entregado';      // con carne apartada del inventario
-  toast(to === 'confirmado' && !held(from) ? `${n} confirmado · inventario descontado`
-    : to === 'entregado' ? `${n} entregado `
-    : to === 'confirmado' ? `${n} regresó a confirmado`
-    : to === 'revision' ? `${n} en revisión`
-    : `${n} ${to === 'cancelado' ? 'cancelado' : 'regresó a pendiente'}${held(from) ? ' · inventario devuelto' : ''}`, 3500);
+  const N = n[0].toUpperCase() + n.slice(1);
+  toast(to === 'confirmado' && !held(from) ? `${N} confirmado · inventario descontado`
+    : to === 'entregado' ? `${N} entregado`
+    : to === 'confirmado' ? `${N} regresó a confirmado`
+    : to === 'revision' ? `${N} en revisión`
+    : `${N} ${to === 'cancelado' ? 'cancelado' : 'regresó a pendiente'}${held(from) ? ' · inventario devuelto' : ''}`, 3500);
   loadAdmin();
 });
 $('#adminRefresh').addEventListener('click', loadAdmin);
+$('#adminSearch').addEventListener('input', renderAdmin);
+$('#adminSort').addEventListener('change', renderAdmin);
 
 // ---------- Panel: secciones ----------
 let adminSection = 'pedidos';
-const refreshAdmin = () => (adminSection === 'pedidos' ? loadAdmin() : loadInventory());
+const refreshAdmin = () => (adminSection === 'pedidos' ? loadAdmin() : loadShop().then(loadInventory));
 function showSection(name) {
   adminSection = name;
   document.querySelectorAll('[data-section]').forEach(b => b.classList.toggle('active', b.dataset.section === name));
@@ -562,45 +716,51 @@ function showSection(name) {
 }
 
 // ---------- Panel: productos e inventario ----------
-let inv = { products: [], stock: {}, moves: [] };
+let inv = { products: [], stock: {}, moves: [], profiles: [] }, stockFilter = '';
 const fmtQty = (n, unit) => Number(n).toLocaleString('es-MX', unit === 'pz' ? { maximumFractionDigits: 3 } : { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
 async function loadInventory() {
   if (!isAdmin) return;
   const pid = $('#histProduct').value;
-  let mq = sb.from('movimientos').select('idmovimiento, idproducto, tipodemovimiento, cantidad, nota, fecha, motivo, idpedido, marca, marca_nota').order('idmovimiento', { ascending: false });
+  let mq = sb.from('movimientos').select('idmovimiento, idproducto, tipodemovimiento, cantidad, nota, fecha, usuario, motivo, idpedido, marca, marca_nota').order('idmovimiento', { ascending: false });
   // ponytail: sin filtro muestra los ultimos 200; por producto, su historial completo (hasta 2000).
   mq = pid ? mq.eq('idproducto', pid).limit(2000) : mq.limit(200);
-  const [p, st, m] = await Promise.all([
+  const res = await Promise.all([
     sb.from('productos').select('idproducto, clave, nombre, categoria, precio, unidad, activo, existencia, minimo').order('idproducto'),
     sb.from('existencias').select('idproducto, existencia'),
     mq,
+    sb.from('profiles').select('id, name'),
   ]);
-  if (p.error || st.error || m.error) return toast('No se pudo cargar el inventario.');
-  inv = { products: p.data, stock: Object.fromEntries(st.data.map(x => [x.idproducto, Number(x.existencia)])), moves: m.data };
-  PRODUCTS.splice(0, PRODUCTS.length, ...p.data.map(productFromRow));
+  const err = res.find(r => r.error)?.error;
+  if (err) return toast(`No se pudo cargar el inventario: ${err.message}`, 5000);
+  const [p, st, m, pf] = res.map(r => r.data);
+  inv = { products: p, stock: Object.fromEntries(st.map(x => [x.idproducto, Number(x.existencia)])), moves: m, profiles: pf };
+  PRODUCTS.splice(0, PRODUCTS.length, ...p.map(productFromRow));
+  adminData.products = p; renderSummary();
   renderInventory();
+  fillStoreForm();
 }
 
+const STATE_TAG = { ok: 'ok', low: 'warn', out: 'danger' };
 function renderInventory() {
-  const { products, stock, moves } = inv;
+  const { products, stock, moves, profiles } = inv;
   const byId = Object.fromEntries(products.map(p => [p.idproducto, p]));
   const stateTag = p => `<span class="tag ${p.activo ? 'ok' : 'warn'}">${p.activo ? 'Activo' : 'Suspendido'}</span>`;
-  const level = p => { const n = stock[p.idproducto] || 0, min = Number(p.minimo) || 0; return n <= 0 ? 'out' : n < min ? 'low' : 'ok'; };
-  const levelTag = p => ({ out: '<span class="tag danger">Agotado</span>', low: '<span class="tag warn">Bajo mínimo</span>', ok: '<span class="tag ok">OK</span>' })[level(p)];
+  const level = p => stockState(stock[p.idproducto] || 0, p.unidad, p.minimo);
+  const levelTag = p => `<span class="tag ${STATE_TAG[level(p)]}">${STOCK_LABEL[level(p)]}</span>`;
   const stockCell = p => { const n = stock[p.idproducto] || 0; return `<span class="${n <= 0 ? 'qty-out' : ''}">${fmtQty(n, p.unidad)} ${p.unidad}</span>`; };
   const minCell = p => (Number(p.minimo) > 0 ? `${fmtNum(p.minimo)} ${p.unidad}` : '<span class="muted">—</span>');
 
-  // Alerta: activos sin existencia o por debajo del minimo
+  // Alerta: activos agotados o con pocas existencias
   const out = products.filter(p => p.activo && level(p) === 'out'), low = products.filter(p => p.activo && level(p) === 'low');
   const names = l => l.slice(0, 5).map(p => escapeHtml(p.nombre)).join(', ') + (l.length > 5 ? ` y ${l.length - 5} más` : '');
   document.querySelectorAll('[data-stock-alert]').forEach(el => {
     el.hidden = !out.length && !low.length;
-    el.innerHTML = [out.length && `<b>${out.length} sin existencia:</b> ${names(out)}.`, low.length && `<b>${low.length} por debajo del mínimo:</b> ${names(low)}.`].filter(Boolean).join('<br>');
+    el.innerHTML = [out.length && `<b>${out.length} agotados:</b> ${names(out)}.`, low.length && `<b>${low.length} con pocas existencias:</b> ${names(low)}.`].filter(Boolean).join('<br>');
   });
 
   $('#catList').innerHTML = [...new Set(products.map(p => p.categoria))].map(c => `<option value="${escapeHtml(c)}">`).join('');
-  $('#productTable').innerHTML = `<thead><tr><th class="num">ID</th><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Existencia</th><th class="num">Mínimo</th><th>Alerta</th><th>Estado</th><th></th></tr></thead><tbody>` +
+  $('#productTable').innerHTML = `<thead><tr><th class="num">ID</th><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Existencia</th><th class="num">Mínimo</th><th>Estado</th><th>Tienda</th><th></th></tr></thead><tbody>` +
     products.map(p => `<tr class="${p.activo ? '' : 'off'}">
       <td class="num">${p.idproducto}</td><td><b>${escapeHtml(p.nombre)}</b></td><td>${escapeHtml(p.categoria)}</td>
       <td class="num">${money(Number(p.precio))}/${p.unidad}</td><td class="num">${stockCell(p)}</td><td class="num">${minCell(p)}</td><td>${levelTag(p)}</td><td>${stateTag(p)}</td>
@@ -612,25 +772,38 @@ function renderInventory() {
   sel.value = keep;
   syncMedida();
 
-  $('#stockTable').innerHTML = `<thead><tr><th class="num">idproducto</th><th>Producto</th><th class="num">Existencia</th><th>Unidad</th><th class="num">Mínimo</th><th>Alerta</th><th>Estado</th></tr></thead><tbody>` +
-    products.map(p => `<tr class="${p.activo ? '' : 'off'}"><td class="num">${p.idproducto}</td><td>${escapeHtml(p.nombre)}</td><td class="num">${stockCell(p)}</td><td>${p.unidad === 'pz' ? 'Piezas' : 'Kilos'}</td><td class="num">${minCell(p)}</td><td>${levelTag(p)}</td><td>${stateTag(p)}</td></tr>`).join('') + '</tbody>';
+  // Existencias con filtro: todos, disponibles (con existencia), pocas existencias, agotados
+  document.querySelectorAll('[data-stock-filter]').forEach(b => b.classList.toggle('active', b.dataset.stockFilter === stockFilter));
+  const inFilter = p => !stockFilter || (stockFilter === 'ok' ? level(p) !== 'out' : level(p) === stockFilter);
+  const shown = products.filter(inFilter);
+  $('#stockTable').innerHTML = `<thead><tr><th class="num">idproducto</th><th>Producto</th><th class="num">Existencia</th><th>Unidad</th><th class="num">Mínimo</th><th>Estado</th><th>Tienda</th></tr></thead><tbody>` +
+    (shown.length ? shown.map(p => `<tr class="${p.activo ? '' : 'off'}"><td class="num">${p.idproducto}</td><td>${escapeHtml(p.nombre)}</td><td class="num">${stockCell(p)}</td><td>${p.unidad === 'pz' ? 'Piezas' : 'Kilos'}</td><td class="num">${minCell(p)}</td><td>${levelTag(p)}</td><td>${stateTag(p)}</td></tr>`).join('')
+      : '<tr><td colspan="7" class="muted">Ningún producto en este filtro.</td></tr>') + '</tbody>';
+
+  // Carga inicial de varios productos (conserva lo que ya se escribio al refrescar)
+  const prev = Object.fromEntries([...document.querySelectorAll('#bulkTable input')].map(i => [i.name, i.value]));
+  $('#bulkTable').innerHTML = '<thead><tr><th>Producto</th><th class="num">Existencia actual</th><th class="num">Cantidad a cargar</th></tr></thead><tbody>' +
+    products.filter(p => p.activo).map(p => `<tr><td>${escapeHtml(p.nombre)}</td><td class="num">${stockCell(p)}</td>
+      <td class="num"><input class="bulk-q" name="q-${p.idproducto}" type="number" min="0" step="${p.unidad === 'pz' ? 1 : 'any'}" inputmode="decimal" value="${escapeHtml(prev['q-' + p.idproducto] || '')}" aria-label="Cantidad de ${escapeHtml(p.nombre)} en ${p.unidad}"> ${p.unidad}</td></tr>`).join('') + '</tbody>';
 
   const hs = $('#histProduct'), hk = hs.value;
   hs.innerHTML = '<option value="">Todos los productos (últimos 200)</option>' + products.map(p => `<option value="${p.idproducto}">${p.idproducto} · ${escapeHtml(p.nombre)} (historial completo)</option>`).join('');
   hs.value = hk;
 
-  const MOTIVO = { normal: '', pedido: 'Pedido', devolucion: 'Devolución', ajuste: 'Ajuste' };
+  const MOTIVO = { normal: '', inicial: 'Inventario inicial', venta: 'Venta en tienda', pedido: 'Pedido', devolucion: 'Devolución', merma: 'Merma', ajuste: 'Ajuste manual' };
   const MARCA = { normal: 'Normal', prueba: 'Prueba', reversado: 'Reversado', revision: 'Revisión' };
+  const who = id => (id ? profiles.find(x => x.id === id)?.name || 'Administrador' : '—');
   $('#moveTable').innerHTML = moves.length
-    ? `<thead><tr><th class="num">idproducto</th><th>Producto</th><th>tipodemovimiento</th><th class="num">cantidad</th><th>Motivo</th><th>Fecha</th><th>Nota</th><th>Cuenta en inventario</th></tr></thead><tbody>` +
-      moves.map(m => { const p = byId[m.idproducto] || {}; return `<tr class="${m.marca === 'normal' ? '' : 'marked'}"><td class="num">${m.idproducto}</td><td>${escapeHtml(p.nombre || '')}</td>
-        <td><span class="${m.tipodemovimiento === 'Entrada' ? 't-in' : 't-out'}">${m.tipodemovimiento}</span></td><td class="num">${fmtQty(m.cantidad, p.unidad)}</td>
-        <td class="small">${MOTIVO[m.motivo] || ''}${m.idpedido ? ` #${m.idpedido}` : ''}</td>
-        <td class="small">${new Date(m.fecha).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}</td>
+    ? `<thead><tr><th>Fecha y hora</th><th class="num">idproducto</th><th>Producto</th><th>tipodemovimiento</th><th>Motivo</th><th class="num">cantidad</th><th>Quién</th><th>Nota</th><th>Cuenta en inventario</th></tr></thead><tbody>` +
+      moves.map(m => { const p = byId[m.idproducto] || {}; return `<tr class="${m.marca === 'normal' ? '' : 'marked'}">
+        <td class="small">${new Date(m.fecha).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}</td><td class="num">${m.idproducto}</td><td>${escapeHtml(p.nombre || '')}</td>
+        <td><span class="${m.tipodemovimiento === 'Entrada' ? 't-in' : 't-out'}">${m.tipodemovimiento}</span></td>
+        <td class="small">${MOTIVO[m.motivo] || ''}${m.idpedido ? ` #${m.idpedido}` : ''}</td><td class="num">${fmtQty(m.cantidad, p.unidad)} ${p.unidad || ''}</td>
+        <td class="small">${escapeHtml(who(m.usuario))}</td>
         <td class="small muted">${escapeHtml(m.nota || '')}${m.marca_nota ? `<br><i>${escapeHtml(m.marca_nota)}</i>` : ''}</td>
         <td><select class="mark-select" data-mark="${m.idmovimiento}" aria-label="Marca del movimiento ${m.idmovimiento}">${Object.entries(MARCA).map(([k, v]) =>
           `<option value="${k}" ${k === m.marca ? 'selected' : ''}>${v}${k === 'normal' || k === 'revision' ? '' : ' (no cuenta)'}</option>`).join('')}</select></td></tr>`; }).join('') + '</tbody>'
-    : '<tbody><tr><td class="muted">Aún no hay movimientos. Registra la existencia inicial de cada producto como una Entrada.</td></tr></tbody>';
+    : '<tbody><tr><td class="muted">Aún no hay movimientos. Usa "Cargar inventario inicial" para registrar lo que tienes hoy.</td></tr></tbody>';
 }
 
 const productForm = $('#productForm');
@@ -675,13 +848,18 @@ function syncMedida() {
 }
 moveForm.idproducto.addEventListener('change', syncMedida);
 moveForm.medida.addEventListener('change', syncMedida);
-const MOVE_KIND = { entrada: ['Entrada', 'normal', 'Entrada'], salida: ['Salida', 'normal', 'Salida'], devolucion: ['Entrada', 'devolucion', 'Devolución'],
+// tipo -> [tipodemovimiento, motivo, nombre]. Merma y ajuste manual (correcciones) piden nota obligatoria.
+const MOVE_KIND = { inicial: ['Entrada', 'inicial', 'Inventario inicial'], entrada: ['Entrada', 'normal', 'Entrada'], venta: ['Salida', 'venta', 'Venta en tienda'],
+  devolucion: ['Entrada', 'devolucion', 'Devolución'], merma: ['Salida', 'merma', 'Merma'],
   'ajuste+': ['Entrada', 'ajuste', 'Ajuste (+)'], 'ajuste-': ['Salida', 'ajuste', 'Ajuste (−)'] };
-moveForm.tipodemovimiento.addEventListener('change', () => {
-  const ajuste = MOVE_KIND[moveForm.tipodemovimiento.value][1] === 'ajuste';
-  $('#moveNoteLabel').textContent = ajuste ? 'Nota (obligatoria: ¿por qué se ajusta?)' : 'Nota (opcional)';
-  moveForm.nota.placeholder = ajuste ? 'Ej. conteo físico, merma, error de captura' : 'Ej. existencia inicial, venta en tienda, merma';
-});
+const needsNote = motivo => motivo === 'ajuste' || motivo === 'merma';
+function syncNote() {
+  const motivo = MOVE_KIND[moveForm.tipodemovimiento.value][1];
+  $('#moveNoteLabel').textContent = needsNote(motivo) ? 'Nota (obligatoria: ¿qué pasó?)' : 'Nota (opcional)';
+  moveForm.nota.placeholder = motivo === 'merma' ? 'Ej. se echó a perder, recorte, caducó' : motivo === 'ajuste' ? 'Ej. conteo físico, error de captura' : 'Ej. proveedor, factura, cliente en tienda';
+}
+moveForm.tipodemovimiento.addEventListener('change', syncNote);
+syncNote();
 $('#histProduct').addEventListener('change', loadInventory);
 const MARK_LABEL = { normal: 'Normal', prueba: 'Prueba', reversado: 'Reversado', revision: 'Revisión' };
 // Marcar un movimiento (prueba / reversado / revision) en lugar de borrarlo: queda en el historial con quien y cuando.
@@ -707,19 +885,78 @@ moveForm.addEventListener('submit', async e => {
   if (!p) return (msg.textContent = 'Elige un producto.');
   if (!(cantidad > 0)) return (msg.textContent = medida === 'g' ? 'Escribe al menos 1 gramo.' : 'Escribe una cantidad mayor a 0.');
   if (p.unidad === 'pz' && !Number.isInteger(cantidad)) return (msg.textContent = 'Las piezas van en números enteros.');
-  if (motivo === 'ajuste' && nota.length < 3) return (msg.textContent = 'Los ajustes necesitan una nota: ¿por qué se ajusta?');
+  if (needsNote(motivo) && nota.length < 3) return (msg.textContent = 'Las mermas y los ajustes necesitan una nota (mínimo 3 letras): ¿qué pasó?');
   $('#moveSave').disabled = true;
   const { error } = await sb.from('movimientos').insert({ idproducto: p.idproducto, tipodemovimiento: tipo, cantidad, nota: nota || null, motivo });
   $('#moveSave').disabled = false;
-  if (error) return (msg.textContent = /Inventario insuficiente/.test(error.message) ? error.message : 'No se pudo registrar el movimiento. Intenta de nuevo.');
+  if (error) return (msg.textContent = error.code === 'P0001' ? error.message : `No se pudo registrar el movimiento: ${error.message}`);
   toast(`${label} de ${asTyped}${medida === 'g' ? ` (${fmtQty(cantidad, 'kg')} kg)` : ''} de ${p.nombre} registrada`, 3500);
   f.cantidad.value = ''; f.nota.value = '';
   loadInventory();
 });
 
+// Carga inicial de varios productos en un solo registro (todo o nada).
+$('#bulkForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, msg = $('#bulkMsg');
+  msg.className = 'auth-msg';
+  const rows = inv.products.filter(p => p.activo).map(p => ({ p, v: (f.elements['q-' + p.idproducto]?.value || '').trim() })).filter(r => r.v);
+  if (!rows.length) return (msg.textContent = 'Escribe la cantidad de al menos un producto.');
+  const bad = rows.find(r => !(Number(r.v) > 0) || (r.p.unidad === 'pz' && !Number.isInteger(Number(r.v))));
+  if (bad) return (msg.textContent = `Revisa ${bad.p.nombre}: ${bad.p.unidad === 'pz' ? 'piezas enteras mayores a 0' : 'kilos mayores a 0'}.`);
+  if (!confirm(`Registrar inventario inicial (se suma a la existencia actual):\n\n${rows.map(r => `• ${r.p.nombre}: ${fmtNum(r.v)} ${r.p.unidad}`).join('\n')}`)) return;
+  $('#bulkSave').disabled = true;
+  const { error } = await sb.from('movimientos').insert(rows.map(r => ({ idproducto: r.p.idproducto, tipodemovimiento: 'Entrada',
+    cantidad: Math.round(Number(r.v) * 1000) / 1000, nota: 'Inventario inicial', motivo: 'inicial' })));
+  $('#bulkSave').disabled = false;
+  if (error) return (msg.textContent = `No se registró nada: ${error.message}`);
+  f.reset(); msg.textContent = '';
+  toast(`Inventario inicial registrado: ${rows.length} ${rows.length === 1 ? 'producto' : 'productos'}`, 3500);
+  loadInventory();
+});
+
+// Datos de la tienda (horarios, entrega, envio, compra minima, pagos, preparacion)
+const STORE_FIELDS = [['horarios', 'Horario'], ['zona_entrega', 'Zona de entrega'], ['costo_envio', 'Costo de envío'], ['compra_minima', 'Compra mínima'],
+  ['metodos_pago', 'Métodos de pago'], ['tiempo_preparacion', 'Tiempo de preparación']];
+async function loadShop() {
+  const { data, error } = await sb.from('ajustes').select('horarios, zona_entrega, costo_envio, compra_minima, metodos_pago, tiempo_preparacion').maybeSingle();
+  if (!error && data) shop = data;
+  renderShop();
+}
+function renderShop() {
+  const val = k => (k === 'compra_minima' ? (Number(shop[k]) > 0 ? money(Number(shop[k])) : '') : String(shop[k] || '').trim());
+  const rows = STORE_FIELDS.filter(([k]) => val(k)).map(([k, l]) => `<div><dt>${l}</dt><dd>${escapeHtml(val(k))}</dd></div>`).join('');
+  document.querySelectorAll('[data-store-info]').forEach(el => (el.innerHTML = `<h3>Información para tu pedido</h3><dl>${rows}
+    <div><dt>WhatsApp</dt><dd><a href="https://wa.me/525574580721" target="_blank" rel="noopener">55 7458 0721</a></dd></div></dl>
+    ${rows ? '' : '<p class="muted small">Pregúntanos por WhatsApp horarios, zona de entrega, costo de envío y formas de pago.</p>'}`));
+  renderCart();
+}
+function fillStoreForm() {
+  const f = $('#storeForm');
+  if (f.contains(document.activeElement)) return;     // no borrar lo que se esta escribiendo
+  STORE_FIELDS.forEach(([k]) => (f.elements[k].value = shop[k] ?? ''));
+}
+$('#storeForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, msg = $('#storeMsg'), row = {};
+  STORE_FIELDS.forEach(([k]) => (row[k] = k === 'compra_minima' ? Number(f.elements[k].value || 0) : f.elements[k].value.trim() || null));
+  msg.className = 'auth-msg';
+  if (!(row.compra_minima >= 0)) return (msg.textContent = 'La compra mínima no puede ser negativa.');
+  $('#storeSave').disabled = true;
+  const { data, error } = await sb.from('ajustes').update(row).eq('id', 1).select('id');
+  $('#storeSave').disabled = false;
+  if (error || !data?.length) return (msg.textContent = `No se pudo guardar: ${error?.message || 'sin permiso de administrador'}`);
+  msg.textContent = '';
+  toast('Datos de la tienda guardados: ya se muestran a los clientes');
+  document.activeElement?.blur();
+  await loadShop(); fillStoreForm();
+});
+
 document.addEventListener('click', async e => {
   const sec = e.target.closest('[data-section]');
   if (sec) return showSection(sec.dataset.section);
+  const sf = e.target.closest('[data-stock-filter]');
+  if (sf) { stockFilter = sf.dataset.stockFilter; return renderInventory(); }
   const ed = e.target.closest('[data-edit]');
   if (ed) {
     const p = inv.products.find(x => String(x.idproducto) === ed.dataset.edit);
@@ -757,13 +994,15 @@ function renderMyOrders() {
     : `<b>Entra o crea tu cuenta</b> para juntar sellos y ver aquí el seguimiento de tus pedidos.
        <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span>`;
   document.querySelectorAll('[data-orders-badge]').forEach(e => { e.hidden = !showBadge; e.textContent = active; });
-  const list = $('#myOrdersList');
-  if (!user) return (list.innerHTML = `<div class="empty-box"><p>Con tu cuenta verás aquí <b>cuándo confirmamos y entregamos</b> cada pedido, y juntarás sellos para tu regalo.</p>
-    <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span></div>`);
-  if (!orderList.length) return (list.innerHTML = '<div class="empty-box"><p>Aún no tienes pedidos.</p><button class="btn gold" data-go="cortes">Ver cortes</button></div>');
+  $('#drawerAccount').insertAdjacentHTML('beforeend', couponLine());
+  const list = $('#myOrdersList'), shown = user ? orderList : guestOrders;
+  const join = user ? '' : `<div class="empty-box"><p>${shown.length ? 'Estos son los pedidos que enviaste desde este teléfono. ' : ''}Con tu cuenta verás <b>todos tus pedidos en cualquier teléfono</b> y juntarás sellos para tu regalo.</p>
+    <span class="guest-actions"><button type="button" data-auth="signup">Crear cuenta</button><button type="button" data-auth="login">Entrar</button></span></div>`;
+  if (!user && !shown.length) return (list.innerHTML = join);
+  if (!shown.length) return (list.innerHTML = '<div class="empty-box"><p>Aún no tienes pedidos.</p><button class="btn gold" data-go="cortes">Ver cortes</button></div>');
   const steps = ['pendiente', 'confirmado', 'entregado'];
   const open = list.querySelector('details[open]')?.dataset.id;          // mantener abierto el que estaba viendo
-  list.innerHTML = [...orderList].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 20).map(o => {
+  list.innerHTML = join + [...shown].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 20).map(o => {
     const at = steps.indexOf(o.status === 'revision' ? 'pendiente' : o.status);
     const items = Array.isArray(o.items) ? o.items : [];
     const unit = it => (it.unit === 'pz' ? 'pz' : 'kg');
@@ -772,7 +1011,7 @@ function renderMyOrders() {
       ? `<p class="steps-cancel">Pedido cancelado · ${fmtWhen(o.status_at)}</p>`
       : `<ol class="steps">${steps.map((s, i) => `<li class="${i <= at ? 'done' : ''}${i === at ? ' now' : ''}"><span aria-hidden="true"></span>${STATUS_LABEL[s]}</li>`).join('')}</ol>`;
     const note = {
-      pendiente: 'Recibimos tu pedido. Te confirmamos por WhatsApp en breve.',
+      pendiente: 'Enviado, pendiente de confirmación. Te confirmamos por WhatsApp en breve.',
       revision: 'Estamos revisando tu pedido; te escribimos por WhatsApp.',
       confirmado: `Estamos preparando tus cortes. <span class="muted">Confirmado el ${fmtWhen(o.status_at)}</span>`,
       entregado: `¡Buen provecho! <span class="muted">Entregado el ${fmtWhen(o.status_at)}</span>`,
@@ -786,10 +1025,10 @@ function renderMyOrders() {
       `<li><b>Recibido</b><span>${fmtWhen(o.created_at)}</span></li>`,
       o.status !== 'pendiente' && `<li><b>${STATUS_LABEL[o.status]}</b><span>${fmtWhen(o.status_at)}</span></li>`,
     ].filter(Boolean).join('');
-    const help = whatsappURL(`Hola, tengo una duda sobre mi pedido #${o.id} de El Marqués.`);
+    const help = whatsappURL(`Hola, tengo una duda sobre mi pedido ${orderNo(o)} de El Marqués.`);
     return `<details class="my-order status-${o.status}" data-id="${o.id}" ${String(o.id) === open ? 'open' : ''}>
       <summary>
-        <header><b>Pedido #${o.id}</b><span>${money(Number(o.total))}</span></header>
+        <header><b>Pedido ${escapeHtml(orderNo(o))}</b><span>${money(Number(o.total))}</span></header>
         <p class="muted small">${fmtWhen(o.created_at)} · ${summary}</p>
         ${track}${note ? `<p class="my-order-note">${note}</p>` : ''}
         <span class="more-toggle" aria-hidden="true"></span>
@@ -805,7 +1044,7 @@ function renderMyOrders() {
         <p class="muted small">El peso final puede variar un poco al cortar; te confirmamos el total por WhatsApp.</p>
         ${o.coupon ? `<p class="detail-tag">Cupón <b>${escapeHtml(o.coupon)}</b>: ${COUPON_PCT}% descontado del total.</p>` : ''}
         ${o.redeem ? `<p class="detail-tag">Canjeaste tu regalo: <b>${escapeHtml(REWARD)}</b></p>` : ''}
-        ${!o.es_prueba && Number(o.subtotal ?? o.total) >= MIN_ORDER_FOR_STAMP && o.status !== 'cancelado' ? `<p class="detail-tag">${o.status === 'pendiente' || o.status === 'revision' ? 'Sumará 1 sello al confirmarse' : 'Sumó 1 sello a tu tarjeta'}</p>` : ''}
+        ${user && !o.es_prueba && Number(o.subtotal ?? o.total) >= MIN_ORDER_FOR_STAMP && o.status !== 'cancelado' ? `<p class="detail-tag">${o.status === 'pendiente' || o.status === 'revision' ? 'Sumará 1 sello al confirmarse' : 'Sumó 1 sello a tu tarjeta'}</p>` : ''}
         <ul class="timeline">${timeline}</ul>
         <a class="btn ghost help-btn" href="${help}" target="_blank" rel="noopener">¿Dudas con este pedido? Escríbenos</a>
       </div>
@@ -817,7 +1056,7 @@ function notifyStatusChanges() {
   const seen = store.get('seenStatus', {}), msgs = [];
   for (const o of orderList) {
     if (seen[o.id] && seen[o.id] !== o.status && o.status !== 'pendiente')
-      msgs.push({ revision: `Estamos revisando tu pedido #${o.id}`, confirmado: `Tu pedido #${o.id} fue confirmado`, entregado: `Tu pedido #${o.id} fue entregado. ¡Buen provecho!`, cancelado: `Tu pedido #${o.id} fue cancelado` }[o.status]);
+      msgs.push({ revision: `Estamos revisando tu pedido ${orderNo(o)}`, confirmado: `Tu pedido ${orderNo(o)} fue confirmado`, entregado: `Tu pedido ${orderNo(o)} fue entregado. ¡Buen provecho!`, cancelado: `Tu pedido ${orderNo(o)} fue cancelado` }[o.status]);
     seen[o.id] = o.status;
   }
   store.set('seenStatus', seen);
@@ -833,6 +1072,19 @@ $('#menuClose').addEventListener('click', () => menuDlg.close());
 // Se cierra al tocar fuera o al elegir una opción (la navegación la hace el manejador general de data-go / data-auth).
 menuDlg.addEventListener('click', e => { if (e.target === menuDlg || e.target.closest('[data-go], [data-auth], [data-logout]')) menuDlg.close(); });
 
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-coupon]');
+  if (!b || !coupon) return;
+  couponOn = b.dataset.coupon === 'on'; store.set('couponOn', couponOn);
+  render(); resetGame();
+  if (!couponOn) return toast('Guardamos tu cupón para otro pedido (mientras esté vigente).', 3500);
+  toast(`Cupón aplicado: ${coupon.pct}% de descuento en tu pedido`, 3500);
+  location.hash = cartLines(cart).length ? 'pedido' : 'cortes';
+});
+
 function render() { renderPromos(); renderMyOrders(); renderCatalog(); renderCart(); renderLoyalty(); }
 render(); resetGame();
 show(location.hash.slice(1) || 'inicio');
+loadShop();
+// Existencia al dia mientras la tienda esta abierta: ajusta el carrito y avisa si algo se acabo.
+setInterval(() => { if (!document.hidden && !isAdmin) loadCatalog().then(render); }, 60e3);

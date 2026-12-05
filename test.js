@@ -24,8 +24,8 @@ assert.strictEqual(L.stampsFromOrders([o(1, M, 'confirmado'), o(2, 100, 'pendien
 assert.strictEqual(L.stampsFromOrders([o(1, M, 'entregado'), o(2, M, 'confirmado')]).stamps, 2, 'entregado tambien cuenta sello');
 
 const msg = L.orderMessage({ arrachera: 1 }, { name: 'Ana', redeem: true });
-assert.ok(msg.includes('Arrachera — 1 kg = $279') && msg.includes('Nombre: Ana') && msg.includes(L.REWARD));
-assert.ok(!msg.includes('Cupón') && msg.startsWith('*Pedido El Marqués Meat Boutique*\n\n•'), 'sin campos vacios, con separadores');
+assert.ok(msg.includes('Arrachera — 1 kg × $279/kg = $279') && msg.includes('Nombre: Ana') && msg.includes(L.REWARD));
+assert.ok(msg.includes('Cupón: ninguno') && msg.startsWith('*Pedido El Marqués Meat Boutique*\nEstado: Enviado, pendiente de confirmación\n\n•'), 'estado, separadores y cupon explicito');
 assert.ok(L.orderMessage({ arrachera: 1 }, { first: true }).includes('primera compra'));
 assert.ok(!msg.includes('primera compra'));
 assert.ok(L.PHOTOS.every(id => require('fs').existsSync(`assets/cortes/${id}.jpg`)), 'cada id en PHOTOS tiene su archivo');
@@ -84,5 +84,17 @@ const sh = L.shortages([{ id: 'arrachera', name: 'Arrachera', qty: 2, unit: 'kg'
 assert.deepStrictEqual(sh.map(x => x.id), ['arrachera'], 'justo lo que hay si alcanza');
 assert.strictEqual(L.shortageText(sh[0]), 'Inventario insuficiente: se solicitan 2 kg de Arrachera y solo hay 0 kg disponibles');
 assert.ok(L.whatsappURL('a b&c').endsWith('?text=a%20b%26c'));
+
+
+// Etapas: estado de existencia y mensaje completo de WhatsApp
+assert.strictEqual(L.stockState(0, 'kg', 2), 'out');
+assert.strictEqual(L.stockState(2, 'kg', 2), 'low', 'en el minimo = pocas existencias');
+assert.strictEqual(L.stockState(2.25, 'kg', 2), 'ok');
+assert.strictEqual(L.stockState(3, 'pz'), 'low', 'sin minimo usa 3 pz');
+const full = L.orderMessage({ arrachera: 1, sazonador: 2 }, { name: 'Ana', phone: '5512345678', address: 'Calle 1', note: 'Grueso', code: 'W-AB12CD',
+  coupon: { code: 'MARQUES-AB12CD', pct: 10, until: '12 dic' } });
+for (const part of ['#W-AB12CD', 'Sazonador — 2 pz × $59/pz = $118', 'Subtotal: $397', '-$39.70', 'Total estimado: $357.30', 'Nombre: Ana',
+  'WhatsApp: 5512345678', 'Entrega: Calle 1', 'Nota: Grueso', 'MARQUES-AB12CD', 'peso final y el total definitivo se confirman por WhatsApp'])
+  assert.ok(full.includes(part), 'mensaje incluye ' + part);
 
 console.log('ok');

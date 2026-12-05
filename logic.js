@@ -102,22 +102,34 @@ function shortages(items, stock) {
 }
 const shortageText = s => `Inventario insuficiente: se solicitan ${fmtNum(s.need)} ${s.unit} de ${s.name} y solo hay ${fmtNum(s.have)} ${s.unit} disponibles`;
 
+// Estado de existencia: Agotado, Pocas existencias (en o bajo el minimo; sin minimo: 2 kg / 3 pz) o Disponible.
+const LOW_DEFAULT = { kg: 2, pz: 3 };
+const STOCK_LABEL = { ok: 'Disponible', low: 'Pocas existencias', out: 'Agotado' };
+function stockState(qty, unit, minimo = 0) {
+  const n = Number(qty) || 0, min = Number(minimo) > 0 ? Number(minimo) : LOW_DEFAULT[unit === 'pz' ? 'pz' : 'kg'];
+  return n <= 1e-9 ? 'out' : n <= min + 1e-9 ? 'low' : 'ok';
+}
+
+// Mensaje de WhatsApp con todos los datos del pedido.
 // coupon: { code, pct, until } (until = fecha de vencimiento ya escrita)
 function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = null, redeem = false, first = false, code = '' } = {}) {
-  const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} = ${money(l.total)}`);
+  const lines = cartLines(cart).map(l => `• ${l.name} — ${qtyLabel(l.qty, l.unit)} × ${money(l.price)}/${l.unit} = ${money(l.total)}`);
   const extras = [
     first && 'Es mi primera compra (sorpresa)',
     redeem && `Canjeo mi tarjeta de lealtad: ${REWARD}`,
+  ].filter(Boolean);
+  const datos = [
     name && `Nombre: ${name}`,
     phone && `WhatsApp: ${phone}`,
     address && `Entrega: ${address}`,
-    note && `Nota: ${note}`,
+    `Nota: ${note || 'sin nota'}`,
   ].filter(Boolean);
   const t = applyDiscount(cartTotal(cart), coupon ? coupon.pct : 0);
   const totals = coupon
     ? [`Subtotal: ${money(t.subtotal)}`, `Descuento ${coupon.pct}% (cupón ${coupon.code}${coupon.until ? `, vence ${coupon.until}` : ''}): -${money(t.descuento)}`, `*Total estimado: ${money(t.total)}*`]
-    : [`*Total estimado: ${money(t.total)}*`];
-  return [`*Pedido El Marqués Meat Boutique*${code ? ` #${code}` : ''}`, '', ...lines, '', ...totals, ...extras].join('\n');
+    : [`*Total estimado: ${money(t.total)}*`, 'Cupón: ninguno'];
+  return [`*Pedido El Marqués Meat Boutique*${code ? ` #${code}` : ''}`, 'Estado: Enviado, pendiente de confirmación', '', ...lines, '', ...totals, ...extras, '', ...datos, '',
+    '_El peso final y el total definitivo se confirman por WhatsApp._'].join('\n');
 }
 
 // Para el panel: recalcula el total con los precios del catalogo (el total lo manda el navegador del cliente).
@@ -174,4 +186,4 @@ function msToMidnight(now = new Date()) {
 
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, applyDiscount, shortages, shortageText, fmtNum, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { stockState, STOCK_LABEL, PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, changeQty, maxQty, clampCart, stampsFromOrders, applyDiscount, shortages, shortageText, fmtNum, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };

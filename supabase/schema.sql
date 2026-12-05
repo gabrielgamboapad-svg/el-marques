@@ -302,3 +302,23 @@ alter table public.productos add column minimo numeric(12,3) not null default 0 
 -- Respaldo en private.respaldo_orders_20261205 (4 pedidos) y private.respaldo_movimientos_20261205 (6 movimientos);
 -- luego se borraron todos los pedidos y movimientos de prueba, existencias en 0 y numeracion desde 1.
 -- La seccion "Pruebas" se quito del Panel; las columnas es_prueba / posible_prueba y la tabla auditoria siguen disponibles.
+
+-- ============ Etapas 1-5 (migraciones etapas_movimientos_estados_registro, cupones_por_cliente_ajustes_precios,
+--              seguimiento_invitado_y_estado_cupon) · 2026-12-05 ============
+-- Texto completo en supabase_migrations.schema_migrations. Resumen:
+-- movimientos: motivo in (normal, inicial, venta, pedido, devolucion, merma, ajuste);
+--   nota obligatoria (>= 3 letras) en ajuste y merma; inicial/devolucion solo Entrada, venta/merma solo Salida.
+-- orders: trigger validar_estado (BEFORE UPDATE OF status) solo permite
+--   pendiente -> revision|confirmado|cancelado, revision -> pendiente|confirmado|cancelado,
+--   confirmado -> entregado|pendiente|cancelado, entregado -> confirmado, cancelado -> pendiente.
+-- orders: trigger auditar_estado registra cada cambio de estado en auditoria ({de, a}, usuario, fecha).
+-- orders: preparar_pedido recalcula precios con el catalogo (ignora precios del navegador), rechaza productos
+--   suspendidos, aplica la compra minima de ajustes, y el cupon: existe, no vencido, no usado, del mismo cliente
+--   (cupones.user_id) y con su compra minima (cupones.minimo).
+-- orders: authenticated puede mandar codigo (unico) -> el mismo codigo dos veces no crea dos pedidos.
+-- cupones: user_id default auth.uid(), minimo; politica "cliente ve sus cupones".
+-- ajustes (1 fila): horarios, zona_entrega, costo_envio, compra_minima, metodos_pago, tiempo_preparacion;
+--   lectura publica, edita solo admin; cambios de ajustes y de productos se registran en auditoria
+--   (cambio_ajustes / cambio_producto con {campo: {de, a}}).
+-- funciones publicas: pedidos_invitado(codigos[], telefono) (seguimiento sin cuenta, requiere codigo + WhatsApp)
+--   y estado_cupon(codigo).

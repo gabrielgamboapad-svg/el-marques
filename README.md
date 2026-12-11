@@ -23,10 +23,10 @@ insert into public.admins (user_id) select id from auth.users where email = 'cor
 ```
 
 ## Formas de pago
-El cliente elige al pedir: **tarjeta** (Mercado Pago), **transferencia** o **contra entrega**. Como el peso y el envío se ajustan, se paga sobre el **total final** que el admin pone al confirmar.
+El cliente elige al pedir: **tarjeta** (en línea con Stripe), **transferencia** o **contra entrega**. Como el peso y el envío se ajustan, se paga sobre el **total final** que el admin pone al confirmar.
 - **Panel → pedido:** "Total final con envío" → Guardar total. "Marcar pagado" para transferencia y contra entrega (la tarjeta se marca sola).
-- **Mis pedidos:** tarjeta → botón *Pagar con tarjeta* (abre Mercado Pago); transferencia → datos bancarios de *Datos de la tienda* y botón para mandar el comprobante; contra entrega → monto a pagar al recibir.
-- **Activar tarjeta:** en Supabase → Edge Functions → Secrets agrega `MP_ACCESS_TOKEN` (Access Token de tu aplicación de Mercado Pago; primero el de prueba). Opcional: `MP_WEBHOOK_SECRET` (clave secreta de Webhooks del panel de Mercado Pago) para validar la firma. Funciones: `supabase/functions/crear-cobro` y `supabase/functions/mp-webhook`.
+- **Mis pedidos:** tarjeta → botón *Pagar con tarjeta*: el cliente escribe su tarjeta en un formulario dentro de la app (campos de Stripe; la app nunca ve el número). Al aprobarse se marca **Pagado** y se abre WhatsApp con la copia del pago. Transferencia → datos bancarios de *Datos de la tienda* y botón para mandar el comprobante. Contra entrega → monto a pagar al recibir.
+- **Activar tarjeta (Stripe):** en Supabase → Edge Functions → Secrets agrega `STRIPE_SECRET_KEY` (sk_test_… y luego sk_live_…) y `STRIPE_PUBLISHABLE_KEY` (pk_test_… / pk_live_…). Recomendado: en Stripe → Webhooks agrega `https://sejvparxskffuxfzkodm.supabase.co/functions/v1/stripe-webhook` con el evento `payment_intent.succeeded` y guarda su secreto como `STRIPE_WEBHOOK_SECRET` (marca pagado aunque el cliente cierre la app). Funciones: `supabase/functions/pago-tarjeta` y `supabase/functions/stripe-webhook`.
 
 ## Panel: resumen, búsqueda y registro
 - Arriba: pendientes, en revisión, confirmados, entregados, cancelados, productos agotados y con pocas existencias (toca uno para ir ahí).

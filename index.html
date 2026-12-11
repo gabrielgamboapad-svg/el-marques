@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261211a">
+<link rel="stylesheet" href="styles.css?v=20261211b">
 </head>
 <body>
 <header class="topbar">
@@ -146,7 +146,7 @@
       <div class="coupon" id="couponRow" hidden></div>
       <fieldset class="pay-methods" id="payMethods">
         <legend>¿Cómo vas a pagar?</legend>
-        <label class="pay-opt"><input type="radio" name="pago" value="tarjeta"><span><b>Tarjeta</b><small>Pago en línea seguro con Mercado Pago, cuando confirmemos tu total final.</small></span></label>
+        <label class="pay-opt"><input type="radio" name="pago" value="tarjeta"><span><b>Tarjeta</b><small>Pago en línea seguro aquí mismo en la app, cuando confirmemos tu total final.</small></span></label>
         <label class="pay-opt"><input type="radio" name="pago" value="transferencia"><span><b>Transferencia</b><small>Te mostramos los datos para transferir cuando confirmemos tu total final.</small></span></label>
         <label class="pay-opt"><input type="radio" name="pago" value="contraentrega"><span><b>Contra entrega</b><small>Pagas al recibir tu pedido.</small></span></label>
       </fieldset>
@@ -399,6 +399,19 @@
   </div>
 </dialog>
 
+<!-- Pago con tarjeta: los campos de la tarjeta son de Stripe (la app nunca ve el numero) -->
+<dialog class="auth" id="cardDialog" aria-labelledby="cardTitle">
+  <form class="card-box" id="cardForm" novalidate>
+    <button type="button" class="auth-x" data-close aria-label="Cerrar">×</button>
+    <h2 class="auth-title" id="cardTitle">Pagar con tarjeta</h2>
+    <p class="auth-lead" id="cardLead"></p>
+    <div class="card-element" id="cardElement"></div>
+    <p class="auth-msg" id="cardMsg" role="alert"></p>
+    <button class="btn gold block" id="cardPay" disabled>Pagar</button>
+    <p class="muted small card-safe">Pago seguro procesado por Stripe. El Marqués no ve ni guarda los datos de tu tarjeta.</p>
+  </form>
+</dialog>
+
 <!-- Ver producto: peso de la pieza y cuántas piezas -->
 <dialog class="auth product-dlg" id="productDialog" aria-labelledby="pdName">
   <div class="pd">
@@ -441,7 +454,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="logic.js?v=20261211a"></script>
-<script src="app.js?v=20261211a"></script>
+<script src="logic.js?v=20261211b"></script>
+<script src="app.js?v=20261211b"></script>
 </body>
 </html>

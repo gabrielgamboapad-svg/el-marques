@@ -848,3 +848,8 @@ a.btn { text-decoration: none; }
 .pay-admin { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: end; margin: 10px 0; }
 .pay-admin input { width: 100%; min-width: 0; }
 @media (max-width: 599px) { .pay-admin { grid-template-columns: 1fr 1fr; } .pay-admin label { grid-column: 1 / -1; } }
+
+/* Pago con tarjeta (Stripe) */
+.card-box { display: grid; gap: 12px; }
+.card-element { min-height: 120px; padding: 4px 0; }
+.card-safe { text-align: center; }

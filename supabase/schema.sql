@@ -344,3 +344,8 @@ alter table public.productos add column minimo numeric(12,3) not null default 0 
 --   El cliente solo inserta metodo_pago; pago y total_final los cambia el admin (RLS) o la funcion mp-webhook (service role).
 -- ajustes.datos_transferencia: banco, CLABE y titular (los ve el cliente cuando su pedido esta confirmado).
 -- auditoria: 'cambio_pago' y 'total_final'. Edge Functions: crear-cobro (con sesion) y mp-webhook (aviso de Mercado Pago).
+
+-- ============ pago_con_stripe ============
+-- orders.pago_url -> pago_intent (id del PaymentIntent de Stripe; solo lo leen las funciones del servidor).
+-- Edge Functions: pago-tarjeta (crea/verifica el cobro, con sesion) y stripe-webhook (aviso firmado de Stripe).
+-- crear-cobro y mp-webhook (Mercado Pago) quedaron desactivadas (responden 410) y se pueden borrar en Supabase.

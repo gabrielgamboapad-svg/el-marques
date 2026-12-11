@@ -28,7 +28,7 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6
 
 // ---------- Navegacion ----------
 function show(id) {
-  id = String(id).split(/[?&]/)[0];               // Mercado Pago regresa con ?collection_status=... pegado al hash
+  id = String(id).split(/[?&]/)[0];               // el regreso del banco (3D Secure) trae ?parametros pegados al hash
   if (isAdmin) id = 'admin';                         // la cuenta admin solo usa el Panel
   else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
   if (id === 'admin') refreshAdmin();
@@ -322,6 +322,7 @@ async function sendOrder() {
   store.set('cart', cart); store.set('coupon', coupon); store.set('couponOn', couponOn);
   $('#fRedeem').checked = false;
   done(); reviewDlg.close();
+  $('#sentTitle').textContent = '¡Pedido enviado!'; $('#sentWa').textContent = 'Abrir WhatsApp otra vez';
   $('#sentBody').innerHTML = `<p class="done-code">Pedido <b>${code}</b></p>
     <p><span class="state-pill state-pendiente">Enviado, pendiente de confirmación</span></p>
     <p class="auth-lead">Te confirmamos el peso final y el total por WhatsApp. ${{ tarjeta: 'Cuando lo confirmemos, paga con tarjeta desde Mis pedidos.', transferencia: 'Cuando lo confirmemos, verás en Mis pedidos los datos para transferir.', contraentrega: 'Pagas al recibir tu pedido.' }[pago] || ''} ${redeem ? `Usaste el ${REWARD_PCT}% de tu tarjeta.` : 'Tu sello se suma cuando lo confirmemos.'}</p>`;
@@ -499,7 +500,7 @@ async function loadAccount() {
   if (user) {
     const [p, o, cu] = await Promise.all([
       sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle(),
-      sb.from('orders').select('id, codigo, user_id, items, subtotal, descuento, total, coupon, status, status_at, redeem, created_at, direccion, nota, es_prueba, metodo_pago, pago, pago_at, total_final'),
+      sb.from('orders').select('id, codigo, user_id, items, subtotal, descuento, total, coupon, status, status_at, redeem, created_at, direccion, nota, es_prueba, metodo_pago, pago, pago_at, pago_ref, total_final'),
       sb.from('cupones').select('codigo, pct, creado, vence, minimo').eq('user_id', user.id),
     ]);
     profile = p.data; orderList = (o.data || []).filter(x => x.user_id === user.id);
@@ -1183,11 +1184,11 @@ function renderMyOrders() {
     </details>`;
   }).join('');
 }
-// Pago de un pedido: tarjeta (Mercado Pago) o datos de transferencia cuando ya esta confirmado; contra entrega al recibir.
+// Pago de un pedido: tarjeta (Stripe) o datos de transferencia cuando ya esta confirmado; contra entrega al recibir.
 function payBox(o) {
   if (o.status === 'cancelado' || !o.metodo_pago) return '';
   const total = Number(o.total_final ?? o.total), listo = o.status === 'confirmado' || o.status === 'entregado';
-  if (o.pago === 'pagado') return `<p class="pay-box paid"><b>Pagado</b> · ${PAY_SHORT[o.metodo_pago]} · ${money(total)}</p>`;
+  if (o.pago === 'pagado') return `<p class="pay-box paid"><b>Pagado</b> · ${o.pago_ref && o.metodo_pago === 'tarjeta' ? escapeHtml(o.pago_ref.split(' · ')[0]) : PAY_SHORT[o.metodo_pago]} · ${money(total)}</p>`;
   if (o.metodo_pago === 'contraentrega') return `<p class="pay-box">Pagas al recibir: <b>${money(total)}</b>${listo ? '' : ' (total final por confirmar)'}</p>`;
   if (!listo) return `<p class="pay-box">Pago con ${PAY_SHORT[o.metodo_pago]}: podrás pagar cuando confirmemos tu total final.</p>`;
   if (o.metodo_pago === 'tarjeta') return `<div class="pay-box"><span>Total a pagar: <b>${money(total)}</b></span><button type="button" class="btn gold" data-pay="${o.id}">Pagar con tarjeta</button></div>`;
@@ -1195,21 +1196,93 @@ function payBox(o) {
   return `<div class="pay-box"><span>Transfiere <b>${money(total)}</b></span><p class="pay-data">${datos ? escapeHtml(datos) : 'Te enviamos los datos para transferir por WhatsApp.'}</p>
     <a class="btn whatsapp" href="${whatsappURL(`Hola, envío mi comprobante de transferencia del pedido ${orderNo(o)} por ${money(total)}.`)}" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a></div>`;
 }
-document.addEventListener('click', async e => {
+// ---------- Pago con tarjeta (Stripe) ----------
+// Los campos de la tarjeta los dibuja Stripe dentro de la app; aqui solo se recibe el resultado.
+const cardDlg = $('#cardDialog');
+let stripeJs = null, cardPay = null;                  // cardPay: { o, stripe, elements }
+const loadStripeJs = () => (stripeJs ||= new Promise((ok, fail) => {
+  const sc = document.createElement('script');
+  sc.src = 'https://js.stripe.com/v3/';
+  sc.onload = () => ok();
+  sc.onerror = () => { stripeJs = null; fail(new Error('No se pudo cargar el pago seguro. Revisa tu conexión.')); };
+  document.head.append(sc);
+}));
+async function pagoTarjeta(body) {
+  const { data, error } = await sb.functions.invoke('pago-tarjeta', { body });
+  if (error) throw new Error((error.context ? (await error.context.json().catch(() => ({}))).error : '') || 'No pudimos conectar con el pago. Intenta de nuevo.');
+  return data;
+}
+async function openCardPay(id) {
+  const o = orderList.find(x => x.id === id);
+  if (!o) return;
+  const total = Number(o.total_final ?? o.total);
+  cardPay = null;
+  $('#cardLead').innerHTML = `Pedido <b>${escapeHtml(orderNo(o))}</b> · Total <b>${money(total)}</b>`;
+  $('#cardMsg').textContent = '';
+  $('#cardPay').disabled = true; $('#cardPay').textContent = `Pagar ${money(total)}`;
+  $('#cardElement').innerHTML = '<p class="muted small">Cargando pago seguro…</p>';
+  cardDlg.showModal();
+  try {
+    const [d] = await Promise.all([pagoTarjeta({ id }), loadStripeJs()]);
+    if (d.pagado) { cardDlg.close(); return showPaid(o, d.ref); }
+    const stripe = Stripe(d.publishableKey, { locale: 'es-419' });
+    const elements = stripe.elements({ clientSecret: d.clientSecret, appearance: {
+      theme: 'night', variables: { colorPrimary: '#d6b25e', colorBackground: '#0d0c0f', colorText: '#f3ead8', colorDanger: '#ff9b85',
+        fontFamily: 'Inter, system-ui, sans-serif', borderRadius: '12px' } } });
+    $('#cardElement').innerHTML = '';
+    const pe = elements.create('payment', { layout: 'tabs' });
+    pe.on('ready', () => ($('#cardPay').disabled = false));
+    pe.mount('#cardElement');
+    cardPay = { o, stripe, elements };
+  } catch (err) {
+    $('#cardElement').innerHTML = '';
+    $('#cardMsg').textContent = err.message;
+  }
+}
+$('#cardForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!cardPay) return;
+  const btn = $('#cardPay'), label = btn.textContent, { o, stripe, elements } = cardPay;
+  btn.disabled = true; btn.textContent = 'Procesando pago…'; $('#cardMsg').textContent = '';
+  const { error, paymentIntent } = await stripe.confirmPayment({ elements, redirect: 'if_required',
+    confirmParams: { return_url: `${location.origin}${location.pathname}#pedidos` } });
+  if (error) {                                       // tarjeta rechazada, datos incompletos, 3D Secure cancelado...
+    btn.disabled = false; btn.textContent = label;
+    return ($('#cardMsg').textContent = error.message || 'El pago no se aprobó. Revisa los datos o usa otra tarjeta.');
+  }
+  if (paymentIntent?.status === 'succeeded') {
+    let ref = '';
+    try { ref = (await pagoTarjeta({ id: o.id, verificar: true })).ref || ''; } catch { /* el aviso de Stripe lo marca despues */ }
+    cardDlg.close(); cardPay = null;
+    return showPaid(o, ref);
+  }
+  btn.disabled = false; btn.textContent = label;
+  $('#cardMsg').textContent = 'Tu banco aún está procesando el pago. Revisa Mis pedidos en unos minutos.';
+});
+cardDlg.addEventListener('click', e => { if (e.target === cardDlg || e.target.closest('[data-close]')) cardDlg.close(); });
+// Pago aprobado: comprobante en la app y copia por WhatsApp (recordatorio para el cliente y aviso para la carniceria)
+function showPaid(o, ref) {
+  const total = Number(o.total_final ?? o.total), tarjeta = String(ref || '').split(' · ')[0];
+  const msg = ['*Pago con tarjeta aprobado* · El Marqués Meat Boutique', `Pedido ${orderNo(o)}`, `Monto: ${money(total)}`,
+    tarjeta && `Tarjeta: ${tarjeta.replace(/^Tarjeta /, '')}`, `Fecha: ${new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}`,
+    '', 'Puedes seguir tu pedido en la app, en Mis pedidos.'].filter(x => typeof x === 'string').join('\n');
+  $('#sentTitle').textContent = '¡Pago aprobado!';
+  $('#sentBody').innerHTML = `<p class="done-code">Pedido <b>${escapeHtml(orderNo(o))}</b></p>
+    <p><span class="state-pill state-entregado">Pagado · ${money(total)}</span></p>
+    <p class="auth-lead">${tarjeta ? `${escapeHtml(tarjeta)}. ` : ''}Envía la copia por WhatsApp: te queda como recordatorio y a nosotros nos llega el aviso.</p>`;
+  $('#sentWa').href = whatsappURL(msg); $('#sentWa').textContent = 'Enviar copia por WhatsApp';
+  if (!sentDlg.open) sentDlg.showModal();
+  loadAccount();
+}
+document.addEventListener('click', e => {
   const b = e.target.closest('[data-pay]');
   if (!b) return;
   e.preventDefault();                                // esta dentro del <summary>: no abrir/cerrar el detalle
-  const label = b.textContent;
-  b.disabled = true; b.textContent = 'Abriendo Mercado Pago…';
-  const { data, error } = await sb.functions.invoke('crear-cobro', { body: { id: Number(b.dataset.pay) } });
-  if (data?.url) return (location.href = data.url);
-  b.disabled = false; b.textContent = label;
-  const msg = data?.error || (error?.context ? (await error.context.json().catch(() => ({}))).error : '');
-  toast(msg || 'No pudimos abrir el pago. Intenta de nuevo o escríbenos por WhatsApp.', 6000);
+  openCardPay(Number(b.dataset.pay));
 });
-if (/status=approved/.test(location.href)) {        // regreso de Mercado Pago con pago aprobado
-  setTimeout(() => toast('¡Pago recibido! En unos segundos tu pedido aparecerá como pagado.', 6000), 800);
-  setTimeout(() => user && loadAccount(), 8000);
+if (/redirect_status=succeeded/.test(location.href)) {   // regreso de la verificacion del banco (3D Secure)
+  setTimeout(() => toast('¡Pago aprobado! En unos segundos tu pedido aparecerá como pagado.', 6000), 800);
+  setTimeout(() => user && loadAccount(), 6000);
 }
 
 // Avisa cuando un pedido cambio de estado desde la ultima vez que el cliente abrio la app.

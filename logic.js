@@ -152,7 +152,7 @@ function stockState(qty, unit, minimo = 0) {
 // coupon: { code, pct, until } (until = fecha de vencimiento ya escrita). redeem: usa el 10% de su tarjeta completa
 // (no se combina con el cupon).
 // Formas de pago. Tarjeta y transferencia se pagan cuando la carniceria confirma el total final (peso real + envio).
-const PAY_LABEL = { tarjeta: 'Tarjeta (pago en línea con Mercado Pago)', transferencia: 'Transferencia', contraentrega: 'Contra entrega (pago al recibir)' };
+const PAY_LABEL = { tarjeta: 'Tarjeta (pago en línea)', transferencia: 'Transferencia', contraentrega: 'Contra entrega (pago al recibir)' };
 function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = null, redeem = false, first = false, code = '', pago = '' } = {}) {
   const lines = cartLines(cart).map(l => `• ${l.name} — ${itemLabel(l)}${l.unit === 'pz' ? '' : ` (≈ ${fmtNum(l.qty)} kg)`} × ${money(l.each)} c/u = ${money(l.total)}`);
   const extras = [first && 'Es mi primera compra (sorpresa)'].filter(Boolean);

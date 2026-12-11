@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261205i">
+<link rel="stylesheet" href="styles.css?v=20261211a">
 </head>
 <body>
 <header class="topbar">
@@ -144,6 +144,12 @@
       <div class="coupon" id="firstRow" hidden>Es tu primera compra: ¡te llevas una <b>sorpresa</b>!</div>
       <label class="check" id="redeemRow" hidden><input type="checkbox" id="fRedeem"> Usar mi tarjeta completa: <b id="rewardName"></b></label>
       <div class="coupon" id="couponRow" hidden></div>
+      <fieldset class="pay-methods" id="payMethods">
+        <legend>¿Cómo vas a pagar?</legend>
+        <label class="pay-opt"><input type="radio" name="pago" value="tarjeta"><span><b>Tarjeta</b><small>Pago en línea seguro con Mercado Pago, cuando confirmemos tu total final.</small></span></label>
+        <label class="pay-opt"><input type="radio" name="pago" value="transferencia"><span><b>Transferencia</b><small>Te mostramos los datos para transferir cuando confirmemos tu total final.</small></span></label>
+        <label class="pay-opt"><input type="radio" name="pago" value="contraentrega"><span><b>Contra entrega</b><small>Pagas al recibir tu pedido.</small></span></label>
+      </fieldset>
       <p class="auth-msg" id="checkoutMsg" role="alert"></p>
       <button class="btn whatsapp block" id="sendOrder">Revisar y enviar pedido</button>
       <div class="guest-note" id="guestNote" hidden></div>
@@ -291,6 +297,7 @@
         <label>Envíos a domicilio y costo (cada renglón se muestra en su línea)<textarea name="costo_envio" maxlength="800" rows="8" placeholder="Ej. Compras desde $1,000: envío gratis"></textarea></label>
         <label>Compra mínima (MXN, 0 = sin mínimo)<input name="compra_minima" type="number" min="0" step="0.01" inputmode="decimal"></label>
         <label>Métodos de pago<input name="metodos_pago" maxlength="300" placeholder="Ej. Efectivo, transferencia, tarjeta"></label>
+        <label>Datos para transferencia (banco, CLABE y titular; los ve el cliente cuando confirmas su pedido)<textarea name="datos_transferencia" maxlength="300" rows="4" placeholder="Ej. Banco: …  CLABE: …  Titular: …"></textarea></label>
         <label>Tiempo estimado de preparación<input name="tiempo_preparacion" maxlength="300" placeholder="Ej. 1 a 2 horas"></label>
         <p class="auth-msg" id="storeMsg" role="alert"></p>
         <div class="form-actions"><button class="btn gold" id="storeSave">Guardar datos de la tienda</button></div>
@@ -434,7 +441,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="logic.js?v=20261205i"></script>
-<script src="app.js?v=20261205i"></script>
+<script src="logic.js?v=20261211a"></script>
+<script src="app.js?v=20261211a"></script>
 </body>
 </html>

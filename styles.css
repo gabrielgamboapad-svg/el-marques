@@ -830,3 +830,21 @@ a.btn { text-decoration: none; }
   background: rgba(0,0,0,.45); border: 1px solid var(--line); outline: none; resize: vertical; line-height: 1.45; }
 .admin-form textarea:focus { border-color: var(--gold); }
 @media (max-width: 599px) { .store-info dl > div { grid-template-columns: 1fr; gap: 2px; } .store-info dt { font-size: 13px; } }
+
+/* ===== Formas de pago ===== */
+.pay-methods { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.pay-methods legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.pay-opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.25); cursor: pointer; color: var(--text); }
+.pay-opt input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: #d6b25e; }
+.pay-opt span { display: grid; gap: 2px; }
+.pay-opt b { font-size: 15px; }
+.pay-opt small { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.pay-opt:has(input:checked) { border-color: var(--gold); background: rgba(214,178,94,.1); }
+.pay-box { display: grid; gap: 8px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: rgba(214,178,94,.07); font-size: 14px; }
+.pay-box b { color: var(--gold); }
+.pay-box.paid { border-color: rgba(37,211,102,.6); background: rgba(37,211,102,.08); }
+.pay-box.paid b { color: var(--wa); }
+.pay-data { white-space: pre-line; font-size: 14px; color: #e6dccb; }
+.pay-admin { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: end; margin: 10px 0; }
+.pay-admin input { width: 100%; min-width: 0; }
+@media (max-width: 599px) { .pay-admin { grid-template-columns: 1fr 1fr; } .pay-admin label { grid-column: 1 / -1; } }

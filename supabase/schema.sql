@@ -337,3 +337,10 @@ alter table public.productos add column minimo numeric(12,3) not null default 0 
 
 -- ============ envio_con_tarifas ============
 -- ajustes.costo_envio hasta 800 caracteres (varias lineas: envio gratis desde $1,000 y tarifas por distancia).
+
+-- ============ metodos_de_pago ============
+-- orders: metodo_pago (tarjeta | transferencia | contraentrega, obligatorio al crear), pago (pendiente | pagado), pago_at,
+--   pago_ref (ej. "MP 123"), total_final (peso real + envio, lo pone el admin), pago_url (liga de Mercado Pago).
+--   El cliente solo inserta metodo_pago; pago y total_final los cambia el admin (RLS) o la funcion mp-webhook (service role).
+-- ajustes.datos_transferencia: banco, CLABE y titular (los ve el cliente cuando su pedido esta confirmado).
+-- auditoria: 'cambio_pago' y 'total_final'. Edge Functions: crear-cobro (con sesion) y mp-webhook (aviso de Mercado Pago).

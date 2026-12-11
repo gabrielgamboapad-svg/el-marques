@@ -28,6 +28,7 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6
 
 // ---------- Navegacion ----------
 function show(id) {
+  id = String(id).split(/[?&]/)[0];               // Mercado Pago regresa con ?collection_status=... pegado al hash
   if (isAdmin) id = 'admin';                         // la cuenta admin solo usa el Panel
   else if (!document.getElementById(id) || id === 'admin') id = 'inicio';
   if (id === 'admin') refreshAdmin();
@@ -216,6 +217,12 @@ function renderCart() {
 $('#fRedeem').addEventListener('change', render);
 
 const form = ['fName', 'fPhone', 'fAddress', 'fNote'];
+const PAY_SHORT = { tarjeta: 'tarjeta', transferencia: 'transferencia', contraentrega: 'contra entrega' };
+const payPick = () => document.querySelector('input[name="pago"]:checked')?.value || '';
+document.querySelectorAll('input[name="pago"]').forEach(r => {
+  r.checked = r.value === store.get('fPago', '');
+  r.addEventListener('change', () => { store.set('fPago', r.value); $('#checkoutMsg').textContent = ''; });
+});
 form.forEach(id => { $('#' + id).value = store.get(id, ''); $('#' + id).addEventListener('input', e => { store.set(id, e.target.value); $('#checkoutMsg').textContent = ''; }); });
 
 // Datos que se piden al revisar: nombre, WhatsApp (si no lo tenemos) y entrega. Tambien compra minima y cupon.
@@ -226,6 +233,7 @@ function checkoutError() {
   if ($('#fName').value.trim().length < 2) return ['fName', 'Escribe tu nombre para tu pedido.'];
   if (userPhone().length !== 10 && $('#fPhone').value.replace(/\D/g, '').length !== 10) return ['fPhone', 'Escribe tu WhatsApp a 10 dígitos para confirmarte el pedido.'];
   if ($('#fAddress').value.trim().length < 3) return ['fAddress', 'Escribe tu dirección de entrega o "recojo en tienda".'];
+  if (!payPick()) return [null, 'Elige cómo vas a pagar: tarjeta, transferencia o contra entrega.'];
   return null;
 }
 const orderPhone = () => (userPhone().length === 10 ? userPhone() : $('#fPhone').value.replace(/\D/g, ''));
@@ -250,7 +258,7 @@ function openReview() {
     + `</tbody><tfoot>${disc ? `<tr class="sub"><td colspan="3">Subtotal</td><td class="num">${money(t.subtotal)}</td></tr><tr class="sub"><td colspan="3">${escapeHtml(disc)}</td><td class="num">-${money(t.descuento)}</td></tr>` : ''}
        <tr><td colspan="3">Total estimado</td><td class="num">${money(t.total)}</td></tr></tfoot></table>
     <dl class="review-data">${row('Nombre', $('#fName').value.trim())}${row('WhatsApp', orderPhone())}${row(/recoj/i.test(address) ? 'Recoger' : 'Entrega', address)}
-      ${row('Nota', note || 'Sin nota')}${row('Descuento', redeem ? `${REWARD_PCT}% de tu tarjeta de ${STAMPS_FOR_REWARD} sellos` : c ? `Cupón ${c.code} · ${c.pct}% · vence el ${fmtDay(c.expires)}` : 'Ninguno')}</dl>
+      ${row('Nota', note || 'Sin nota')}${row('Pago', PAY_LABEL[payPick()])}${row('Descuento', redeem ? `${REWARD_PCT}% de tu tarjeta de ${STAMPS_FOR_REWARD} sellos` : c ? `Cupón ${c.code} · ${c.pct}% · vence el ${fmtDay(c.expires)}` : 'Ninguno')}</dl>
     <p class="muted small">El peso de cada pieza puede variar un poco al cortar: te confirmamos el total por WhatsApp.</p>`;
   $('#reviewOk').checked = false; $('#reviewSend').disabled = true; $('#reviewMsg').textContent = '';
   reviewDlg.showModal();
@@ -290,7 +298,7 @@ async function sendOrder() {
   const items = cartLines(cart).map(({ id, name, qty, unit, price, each, total, piezas, peso }) => ({ id, name, qty, unit, price, each, total, piezas, peso }));
   // Precios, subtotal, descuento y total los vuelve a calcular la base de datos con el catalogo.
   const order = { items, subtotal: cartTotal(cart), total: applyDiscount(cartTotal(cart), redeem ? REWARD_PCT : c ? c.pct : 0).total, coupon: c?.code ?? null,
-    direccion: address.slice(0, 200), nota: note.slice(0, 300) || null, codigo: code, redeem };
+    direccion: address.slice(0, 200), nota: note.slice(0, 300) || null, codigo: code, redeem, metodo_pago: payPick() };
   const { error } = await sb.from('orders').insert(order);
   if (error && !(error.code === '23505' && /codigo/.test(error.message))) {
     if (/Cupón/.test(error.message) && !redeem) {     // vencido, usado, de otro cliente o sin el minimo: se quita y revisa el total
@@ -304,7 +312,8 @@ async function sendOrder() {
       : 'Sin conexión a internet. Revisa tu conexión y vuelve a intentarlo.');
   }
 
-  const msg = orderMessage(cart, { name, phone, address, note, code, redeem, first,
+  const pago = payPick();
+  const msg = orderMessage(cart, { name, phone, address, note, code, redeem, first, pago,
     coupon: c ? { code: c.code, pct: c.pct, until: fmtDay(c.expires) } : null });
   if (win) win.location.href = whatsappURL(msg); else location.href = whatsappURL(msg);
   store.set('pendingCode', null);
@@ -315,7 +324,7 @@ async function sendOrder() {
   done(); reviewDlg.close();
   $('#sentBody').innerHTML = `<p class="done-code">Pedido <b>${code}</b></p>
     <p><span class="state-pill state-pendiente">Enviado, pendiente de confirmación</span></p>
-    <p class="auth-lead">Te confirmamos el peso final y el total por WhatsApp. ${redeem ? `Usaste el ${REWARD_PCT}% de tu tarjeta.` : 'Tu sello se suma cuando lo confirmemos.'}</p>`;
+    <p class="auth-lead">Te confirmamos el peso final y el total por WhatsApp. ${{ tarjeta: 'Cuando lo confirmemos, paga con tarjeta desde Mis pedidos.', transferencia: 'Cuando lo confirmemos, verás en Mis pedidos los datos para transferir.', contraentrega: 'Pagas al recibir tu pedido.' }[pago] || ''} ${redeem ? `Usaste el ${REWARD_PCT}% de tu tarjeta.` : 'Tu sello se suma cuando lo confirmemos.'}</p>`;
   $('#sentWa').href = whatsappURL(msg);
   if (!sentDlg.open) sentDlg.showModal();
   await loadAccount();
@@ -490,7 +499,7 @@ async function loadAccount() {
   if (user) {
     const [p, o, cu] = await Promise.all([
       sb.from('profiles').select('name, phone').eq('id', user.id).maybeSingle(),
-      sb.from('orders').select('id, codigo, user_id, items, subtotal, descuento, total, coupon, status, status_at, redeem, created_at, direccion, nota, es_prueba'),
+      sb.from('orders').select('id, codigo, user_id, items, subtotal, descuento, total, coupon, status, status_at, redeem, created_at, direccion, nota, es_prueba, metodo_pago, pago, pago_at, total_final'),
       sb.from('cupones').select('codigo, pct, creado, vence, minimo').eq('user_id', user.id),
     ]);
     profile = p.data; orderList = (o.data || []).filter(x => x.user_id === user.id);
@@ -606,7 +615,7 @@ async function loadAdmin() {
   if (!isAdmin) return;
   $('#adminList').innerHTML = '<p class="muted">Cargando pedidos…</p>';
   const res = await Promise.all([
-    sb.from('orders').select('id, user_id, items, subtotal, descuento, total, coupon, redeem, status, status_at, created_at, codigo, guest_name, guest_phone, direccion, nota, es_prueba, posible_prueba')
+    sb.from('orders').select('id, user_id, items, subtotal, descuento, total, coupon, redeem, status, status_at, created_at, codigo, guest_name, guest_phone, direccion, nota, es_prueba, posible_prueba, metodo_pago, pago, pago_at, pago_ref, total_final')
       .order('created_at', { ascending: false }).limit(500),
     sb.from('profiles').select('id, name, phone'),
     sb.from('productos').select('idproducto, clave, nombre, unidad, existencia, minimo, activo'),
@@ -675,6 +684,8 @@ function renderAdmin() {
       : sub < MIN_ORDER_FOR_STAMP ? `Sin sello (menos de ${money(MIN_ORDER_FOR_STAMP)})`
       : x.status === 'cancelado' ? 'Cancelado · sin sello' : open ? 'Sello: se gana al confirmar' : 'Sello ganado';
     const tags = [
+      x.metodo_pago ? `<span class="tag ${x.pago === 'pagado' ? 'ok' : 'warn'}">Pago: ${PAY_SHORT[x.metodo_pago]} · ${x.pago === 'pagado' ? `pagado${x.pago_ref ? ` (${escapeHtml(x.pago_ref)})` : ''}` : 'pendiente'}</span>`
+        : '<span class="tag">Sin forma de pago (pedido anterior)</span>',
       `<span class="tag ${guest ? '' : 'ok'}">${guest ? 'Invitado (sin cuenta)' : 'Con cuenta'}</span>`,
       `<span class="tag">${stampInfo}</span>`,
       x.redeem && (card.stamps >= STAMPS_FOR_REWARD
@@ -714,20 +725,27 @@ function renderAdmin() {
       <p class="small"><b>Nota:</b> ${x.nota ? escapeHtml(x.nota) : '<span class="muted">sin nota</span>'}</p>
       <ul class="order-items">${items}</ul>
       <div class="tags">${tags}</div>${when}
-      <footer><div class="order-total">${disc}<strong>${money(Number(x.total))}</strong></div><div class="order-actions">${actions}</div></footer>
+      ${x.status === 'cancelado' ? '' : `<div class="pay-admin">
+        <label>Total final con envío<input type="number" min="0" step="0.01" inputmode="decimal" data-final-input="${x.id}" value="${x.total_final ?? ''}" placeholder="${Number(x.total)}" ${x.pago === 'pagado' ? 'disabled' : ''}></label>
+        <button class="btn ghost" data-final="${x.id}" ${x.pago === 'pagado' ? 'disabled' : ''}>Guardar total</button>
+        <button class="btn ${x.pago === 'pagado' ? 'ghost' : 'gold'}" data-paid="${x.id}" data-to="${x.pago === 'pagado' ? 'pendiente' : 'pagado'}">${x.pago === 'pagado' ? 'Deshacer pago' : 'Marcar pagado'}</button>
+      </div>`}
+      <footer><div class="order-total">${disc}${x.total_final != null ? `<span class="muted small">Estimado ${money(Number(x.total))} · total final con envío:</span>` : ''}<strong>${money(Number(x.total_final ?? x.total))}</strong></div><div class="order-actions">${actions}</div></footer>
     </article>`;
   }).join('');
 }
 
 // Registro de acciones importantes: quien, cuando y que cambio.
 const ACCION = { cambio_estado: 'Cambio de estado', cambio_producto: 'Producto modificado', cambio_ajustes: 'Datos de la tienda',
-  marcar_prueba: 'Marcado como prueba', desmarcar_prueba: 'Quitado de prueba', verificado_real: 'Verificado como real' };
+  marcar_prueba: 'Marcado como prueba', desmarcar_prueba: 'Quitado de prueba', verificado_real: 'Verificado como real', cambio_pago: 'Pago', total_final: 'Total final' };
 const FIELD = { pesos: 'pesos de pieza (kg)', precio: 'precio', nombre: 'nombre', categoria: 'categoría', unidad: 'unidad', activo: 'activo', minimo: 'mínimo', clave: 'clave',
-  horarios: 'horarios', zona_entrega: 'zona de entrega', costo_envio: 'costo de envío', compra_minima: 'compra mínima', metodos_pago: 'métodos de pago', tiempo_preparacion: 'tiempo de preparación' };
+  horarios: 'horarios', zona_entrega: 'zona de entrega', costo_envio: 'costo de envío', compra_minima: 'compra mínima', metodos_pago: 'métodos de pago', tiempo_preparacion: 'tiempo de preparación', datos_transferencia: 'datos de transferencia' };
 const shortVal = v => (v === null || v === undefined || v === '' ? '—' : v === true ? 'sí' : v === false ? 'no' : String(v));
 function auditDetail(a) {
   const d = a.detalle || {};
   if (a.accion === 'cambio_estado') return `${ORDER_STATE_LABEL[d.de] || d.de} → ${ORDER_STATE_LABEL[d.a] || d.a}`;
+  if (a.accion === 'cambio_pago') return `${d.de} → ${d.a}${d.metodo ? ` · ${PAY_SHORT[d.metodo] || d.metodo}` : ''}${d.referencia ? ` · ${d.referencia}` : ''}`;
+  if (a.accion === 'total_final') return `${d.de == null ? '—' : money(Number(d.de))} → ${d.a == null ? '—' : money(Number(d.a))}`;
   const changes = Object.entries(d).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && 'de' in v)
     .map(([k, v]) => `${FIELD[k] || k}: ${shortVal(v.de)} → ${shortVal(v.a)}`);
   if (changes.length) return (d.producto ? `${d.producto} · ` : '') + changes.join(', ');
@@ -785,6 +803,28 @@ document.addEventListener('click', async e => {
   loadAdmin();
 });
 $('#adminRefresh').addEventListener('click', loadAdmin);
+// Total final (peso real + envio) y pago recibido; queda en el registro de acciones
+document.addEventListener('click', async e => {
+  const fb = e.target.closest('[data-final]'), pb = e.target.closest('[data-paid]'), b = fb || pb;
+  if (!b) return;
+  const id = fb ? fb.dataset.final : pb.dataset.paid, o = adminData.orders.find(x => String(x.id) === id);
+  let patch;
+  if (fb) {
+    const v = document.querySelector(`[data-final-input="${id}"]`).value.trim(), n = Number(v);
+    if (v === '' || !(n > 0) || n > 100000) return toast('Escribe el total final con envío (mayor a $0).', 4000);
+    if (!confirm(`¿Total final del pedido ${orderNo(o)}: ${money(n)}? Es lo que el cliente verá para pagar.`)) return;
+    patch = { total_final: Math.round(n * 100) / 100 };
+  } else {
+    const to = pb.dataset.to;
+    if (!confirm(to === 'pagado' ? `¿Marcar el pedido ${orderNo(o)} como pagado (${money(Number(o.total_final ?? o.total))}, ${PAY_SHORT[o.metodo_pago] || 'sin forma de pago'})?` : `¿Regresar el pedido ${orderNo(o)} a pago pendiente?`)) return;
+    patch = { pago: to };
+  }
+  b.disabled = true;
+  const { data, error } = await sb.from('orders').update(patch).eq('id', id).select('id');
+  if (error || !data?.length) { b.disabled = false; return toast(`No se pudo guardar: ${error?.message || 'sin permiso de administrador'}`, 6000); }
+  toast(fb ? `Total final de ${orderNo(o)} guardado` : patch.pago === 'pagado' ? `${orderNo(o)} marcado como pagado` : `${orderNo(o)} regresó a pago pendiente`);
+  loadAdmin();
+});
 $('#adminSearch').addEventListener('input', renderAdmin);
 $('#adminSort').addEventListener('change', renderAdmin);
 
@@ -1009,8 +1049,9 @@ $('#bulkForm').addEventListener('submit', async e => {
 // Datos de la tienda (horarios, entrega, envio, compra minima, pagos, preparacion)
 const STORE_FIELDS = [['horarios', 'Horario'], ['zona_entrega', 'Zona de entrega'], ['costo_envio', 'Envíos a domicilio'], ['compra_minima', 'Compra mínima'],
   ['metodos_pago', 'Métodos de pago'], ['tiempo_preparacion', 'Tiempo de preparación']];
+const FORM_FIELDS = [...STORE_FIELDS, ['datos_transferencia', 'Datos para transferencia']];
 async function loadShop() {
-  const { data, error } = await sb.from('ajustes').select('horarios, zona_entrega, costo_envio, compra_minima, metodos_pago, tiempo_preparacion').maybeSingle();
+  const { data, error } = await sb.from('ajustes').select('horarios, zona_entrega, costo_envio, compra_minima, metodos_pago, tiempo_preparacion, datos_transferencia').maybeSingle();
   if (!error && data) shop = data;
   renderShop();
 }
@@ -1020,17 +1061,17 @@ function renderShop() {
   document.querySelectorAll('[data-store-info]').forEach(el => (el.innerHTML = `<h3>Información para tu pedido</h3><dl>${rows}
     <div><dt>WhatsApp</dt><dd><a href="https://wa.me/525574580721" target="_blank" rel="noopener">55 7458 0721</a></dd></div></dl>
     ${rows ? '' : '<p class="muted small">Pregúntanos por WhatsApp horarios, zona de entrega, costo de envío y formas de pago.</p>'}`));
-  renderCart();
+  renderCart(); renderMyOrders();
 }
 function fillStoreForm() {
   const f = $('#storeForm');
   if (f.contains(document.activeElement)) return;     // no borrar lo que se esta escribiendo
-  STORE_FIELDS.forEach(([k]) => (f.elements[k].value = shop[k] ?? ''));
+  FORM_FIELDS.forEach(([k]) => (f.elements[k].value = shop[k] ?? ''));
 }
 $('#storeForm').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, msg = $('#storeMsg'), row = {};
-  STORE_FIELDS.forEach(([k]) => (row[k] = k === 'compra_minima' ? Number(f.elements[k].value || 0) : f.elements[k].value.trim() || null));
+  FORM_FIELDS.forEach(([k]) => (row[k] = k === 'compra_minima' ? Number(f.elements[k].value || 0) : f.elements[k].value.trim() || null));
   msg.className = 'auth-msg';
   if (!(row.compra_minima >= 0)) return (msg.textContent = 'La compra mínima no puede ser negativa.');
   $('#storeSave').disabled = true;
@@ -1119,9 +1160,9 @@ function renderMyOrders() {
     const help = whatsappURL(`Hola, tengo una duda sobre mi pedido ${orderNo(o)} de El Marqués.`);
     return `<details class="my-order status-${o.status}" data-id="${o.id}" ${String(o.id) === open ? 'open' : ''}>
       <summary>
-        <header><b>Pedido ${escapeHtml(orderNo(o))}</b><span>${money(Number(o.total))}</span></header>
+        <header><b>Pedido ${escapeHtml(orderNo(o))}</b><span>${money(Number(o.total_final ?? o.total))}</span></header>
         <p class="muted small">${fmtWhen(o.created_at)} · ${summary}</p>
-        ${track}${note ? `<p class="my-order-note">${note}</p>` : ''}
+        ${track}${note ? `<p class="my-order-note">${note}</p>` : ''}${payBox(o)}
         <span class="more-toggle" aria-hidden="true"></span>
       </summary>
       <div class="my-order-more">
@@ -1129,7 +1170,7 @@ function renderMyOrders() {
           <tbody>${rows}</tbody>
           <tfoot>${Number(o.descuento) > 0 ? `<tr class="sub"><td colspan="2">Subtotal</td><td class="num">${money(Number(o.subtotal))}</td></tr>
             <tr class="sub"><td colspan="2">Descuento cupón</td><td class="num">-${money(Number(o.descuento))}</td></tr>` : ''}
-            <tr><td colspan="2">Total estimado</td><td class="num">${money(Number(o.total))}</td></tr></tfoot></table>
+            <tr><td colspan="2">Total estimado</td><td class="num">${money(Number(o.total))}</td></tr>${o.total_final != null ? `<tr><td colspan="2">Total final (con envío)</td><td class="num">${money(Number(o.total_final))}</td></tr>` : ''}</tfoot></table>
         ${o.direccion ? `<p class="small"><b>Entrega:</b> ${escapeHtml(o.direccion)}</p>` : ''}${o.nota ? `<p class="small"><b>Nota:</b> ${escapeHtml(o.nota)}</p>` : ''}
         ${o.es_prueba ? '<p class="detail-tag">Este pedido se marcó como prueba: no cuenta para sellos.</p>' : ''}
         <p class="muted small">El peso final puede variar un poco al cortar; te confirmamos el total por WhatsApp.</p>
@@ -1142,6 +1183,35 @@ function renderMyOrders() {
     </details>`;
   }).join('');
 }
+// Pago de un pedido: tarjeta (Mercado Pago) o datos de transferencia cuando ya esta confirmado; contra entrega al recibir.
+function payBox(o) {
+  if (o.status === 'cancelado' || !o.metodo_pago) return '';
+  const total = Number(o.total_final ?? o.total), listo = o.status === 'confirmado' || o.status === 'entregado';
+  if (o.pago === 'pagado') return `<p class="pay-box paid"><b>Pagado</b> · ${PAY_SHORT[o.metodo_pago]} · ${money(total)}</p>`;
+  if (o.metodo_pago === 'contraentrega') return `<p class="pay-box">Pagas al recibir: <b>${money(total)}</b>${listo ? '' : ' (total final por confirmar)'}</p>`;
+  if (!listo) return `<p class="pay-box">Pago con ${PAY_SHORT[o.metodo_pago]}: podrás pagar cuando confirmemos tu total final.</p>`;
+  if (o.metodo_pago === 'tarjeta') return `<div class="pay-box"><span>Total a pagar: <b>${money(total)}</b></span><button type="button" class="btn gold" data-pay="${o.id}">Pagar con tarjeta</button></div>`;
+  const datos = String(shop.datos_transferencia || '').trim();
+  return `<div class="pay-box"><span>Transfiere <b>${money(total)}</b></span><p class="pay-data">${datos ? escapeHtml(datos) : 'Te enviamos los datos para transferir por WhatsApp.'}</p>
+    <a class="btn whatsapp" href="${whatsappURL(`Hola, envío mi comprobante de transferencia del pedido ${orderNo(o)} por ${money(total)}.`)}" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a></div>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-pay]');
+  if (!b) return;
+  e.preventDefault();                                // esta dentro del <summary>: no abrir/cerrar el detalle
+  const label = b.textContent;
+  b.disabled = true; b.textContent = 'Abriendo Mercado Pago…';
+  const { data, error } = await sb.functions.invoke('crear-cobro', { body: { id: Number(b.dataset.pay) } });
+  if (data?.url) return (location.href = data.url);
+  b.disabled = false; b.textContent = label;
+  const msg = data?.error || (error?.context ? (await error.context.json().catch(() => ({}))).error : '');
+  toast(msg || 'No pudimos abrir el pago. Intenta de nuevo o escríbenos por WhatsApp.', 6000);
+});
+if (/status=approved/.test(location.href)) {        // regreso de Mercado Pago con pago aprobado
+  setTimeout(() => toast('¡Pago recibido! En unos segundos tu pedido aparecerá como pagado.', 6000), 800);
+  setTimeout(() => user && loadAccount(), 8000);
+}
+
 // Avisa cuando un pedido cambio de estado desde la ultima vez que el cliente abrio la app.
 function notifyStatusChanges() {
   const seen = store.get('seenStatus', {}), msgs = [];

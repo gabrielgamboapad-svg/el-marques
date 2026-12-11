@@ -113,4 +113,10 @@ assert.strictEqual(L.stockState(2, 'kg', 2), 'low', 'en el minimo = pocas existe
 assert.strictEqual(L.stockState(2.25, 'kg', 2), 'ok');
 assert.strictEqual(L.stockState(3, 'pz'), 'low', 'sin minimo usa 3 pz');
 
+// Forma de pago en el mensaje
+L.PRODUCTS.find(p => p.id === 'sazonador').stock = undefined;
+assert.ok(L.orderMessage({ sazonador: 1 }, { pago: 'transferencia' }).includes('Pago: Transferencia'));
+assert.ok(L.orderMessage({ sazonador: 1 }, { pago: 'tarjeta' }).includes('Pago: Tarjeta (pago en línea con Mercado Pago)'));
+assert.ok(!L.orderMessage({ sazonador: 1 }).includes('Pago:'), 'sin forma de pago no se escribe');
+
 console.log('ok');

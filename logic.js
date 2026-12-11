@@ -151,7 +151,9 @@ function stockState(qty, unit, minimo = 0) {
 // Mensaje de WhatsApp con todos los datos del pedido.
 // coupon: { code, pct, until } (until = fecha de vencimiento ya escrita). redeem: usa el 10% de su tarjeta completa
 // (no se combina con el cupon).
-function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = null, redeem = false, first = false, code = '' } = {}) {
+// Formas de pago. Tarjeta y transferencia se pagan cuando la carniceria confirma el total final (peso real + envio).
+const PAY_LABEL = { tarjeta: 'Tarjeta (pago en línea con Mercado Pago)', transferencia: 'Transferencia', contraentrega: 'Contra entrega (pago al recibir)' };
+function orderMessage(cart, { name = '', phone = '', address = '', note = '', coupon = null, redeem = false, first = false, code = '', pago = '' } = {}) {
   const lines = cartLines(cart).map(l => `• ${l.name} — ${itemLabel(l)}${l.unit === 'pz' ? '' : ` (≈ ${fmtNum(l.qty)} kg)`} × ${money(l.each)} c/u = ${money(l.total)}`);
   const extras = [first && 'Es mi primera compra (sorpresa)'].filter(Boolean);
   const datos = [
@@ -159,6 +161,7 @@ function orderMessage(cart, { name = '', phone = '', address = '', note = '', co
     phone && `WhatsApp: ${phone}`,
     address && `Entrega: ${address}`,
     `Nota: ${note || 'sin nota'}`,
+    pago && `Pago: ${PAY_LABEL[pago] || pago}`,
   ].filter(Boolean);
   const pct = redeem ? REWARD_PCT : coupon ? coupon.pct : 0;
   const t = applyDiscount(cartTotal(cart), pct);
@@ -225,4 +228,4 @@ function msToMidnight(now = new Date()) {
 
 const whatsappURL = msg => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
 
-if (typeof module !== 'undefined') module.exports = { WELCOME_STAMPS, REWARD_PCT, gramsLabel, cartKey, parseKey, sizesOf, piecePrice, maxPieces, inStock, setPieces, itemLabel, stockState, STOCK_LABEL, PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, clampCart, stampsFromOrders, applyDiscount, shortages, shortageText, fmtNum, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };
+if (typeof module !== 'undefined') module.exports = { PAY_LABEL, WELCOME_STAMPS, REWARD_PCT, gramsLabel, cartKey, parseKey, sizesOf, piecePrice, maxPieces, inStock, setPieces, itemLabel, stockState, STOCK_LABEL, PRODUCTS, PHOTOS, STAMPS_FOR_REWARD, MIN_ORDER_FOR_STAMP, REWARD, COUPON_PCT, COUPON_DAYS, localDay, couponExpiry, isCouponValid, msToMidnight, cartLines, cartTotal, clampCart, stampsFromOrders, applyDiscount, shortages, shortageText, fmtNum, recomputeTotal, productFromRow, slugify, toKg, orderMessage, whatsappURL, qtyLabel, money };

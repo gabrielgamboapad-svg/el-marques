@@ -22,6 +22,12 @@ Dar acceso a una cuenta ya registrada (Supabase → SQL Editor):
 insert into public.admins (user_id) select id from auth.users where email = 'correo@ejemplo.com';
 ```
 
+## Formas de pago
+El cliente elige al pedir: **tarjeta** (Mercado Pago), **transferencia** o **contra entrega**. Como el peso y el envío se ajustan, se paga sobre el **total final** que el admin pone al confirmar.
+- **Panel → pedido:** "Total final con envío" → Guardar total. "Marcar pagado" para transferencia y contra entrega (la tarjeta se marca sola).
+- **Mis pedidos:** tarjeta → botón *Pagar con tarjeta* (abre Mercado Pago); transferencia → datos bancarios de *Datos de la tienda* y botón para mandar el comprobante; contra entrega → monto a pagar al recibir.
+- **Activar tarjeta:** en Supabase → Edge Functions → Secrets agrega `MP_ACCESS_TOKEN` (Access Token de tu aplicación de Mercado Pago; primero el de prueba). Opcional: `MP_WEBHOOK_SECRET` (clave secreta de Webhooks del panel de Mercado Pago) para validar la firma. Funciones: `supabase/functions/crear-cobro` y `supabase/functions/mp-webhook`.
+
 ## Panel: resumen, búsqueda y registro
 - Arriba: pendientes, en revisión, confirmados, entregados, cancelados, productos agotados y con pocas existencias (toca uno para ir ahí).
 - Buscar por número, código, nombre o teléfono; ordenar por prioridad, más recientes o más antiguos.
